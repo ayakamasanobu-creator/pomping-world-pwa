@@ -1,0 +1,4675 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ポンピングワールド — 全17地域・全50ステージ</title>
+<meta name="description" content="全17地域・全50ステージ収録のポンピングワールド風アーケードアクションゲーム（ボール速度75%版・オフライン対応PWA）。">
+<meta name="application-name" content="ポンピングワールド">
+<meta name="apple-mobile-web-app-title" content="ポンピングワールド">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --lw: 100vw;
+    --lh: 100vh;
+    --safe-t: 0px;
+    --safe-r: 0px;
+    --safe-b: 0px;
+    --safe-l: 0px;
+    --fire-right: 12px;
+    --fire-bottom: 46px;
+    --fire-size: 66px;
+  }
+  html, body {
+    width: 100%; height: 100%;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #060912;
+    color: #f8fafc;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    overscroll-behavior: none;
+  }
+
+  /* Hidden probe to measure physical safe-area insets in px for accurate rotation mapping */
+  #safeProbe {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    visibility: hidden;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  /* Master stage container: auto-rotates 90deg on portrait screens so the game is ALWAYS fullscreen landscape */
+  #stageRoot {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: var(--lw);
+    height: var(--lh);
+    transform: translate(-50%, -50%);
+    transform-origin: center center;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #16223d 0%, #050811 100%);
+    touch-action: none;
+  }
+  #stageRoot.rot-90 {
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  #stageRoot.rot-neg90 {
+    transform: translate(-50%, -50%) rotate(-90deg);
+  }
+
+  #app {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  }
+
+  /* Full-screen landscape aspect-locked crisp arcade canvas */
+  #gameCanvas {
+    width: var(--cw, 100%);
+    height: var(--ch, 100%);
+    display: block;
+    background: #000;
+    box-shadow: 0 0 36px rgba(0, 0, 0, 0.85), 0 0 0 2px rgba(255, 224, 130, 0.16);
+    image-rendering: auto;
+    touch-action: none;
+  }
+
+  /* Minimal floating top-right utility buttons */
+  .top-controls {
+    position: absolute;
+    top: max(6px, var(--safe-t));
+    right: max(8px, var(--safe-r));
+    display: flex;
+    gap: 6px;
+    z-index: 40;
+  }
+  .icon-btn {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(255,255,255,0.28);
+    background: rgba(10, 16, 34, 0.65);
+    backdrop-filter: blur(4px);
+    color: #fff;
+    font-size: 15px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+  }
+  .icon-btn:active { transform: scale(0.92); background: rgba(40,65,120,0.85); }
+  .icon-btn.hidden { display: none !important; }
+
+  /* Subtle mobile shot pad on bottom-right corner */
+  #firePad {
+    position: absolute;
+    right: var(--fire-right);
+    bottom: var(--fire-bottom);
+    width: var(--fire-size);
+    height: var(--fire-size);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 220, 110, 0.45);
+    background: radial-gradient(circle, rgba(239,68,68,0.28) 0%, rgba(185,28,28,0.12) 100%);
+    color: rgba(255,255,255,0.78);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 25;
+    touch-action: none;
+    pointer-events: auto;
+    transition: transform 0.06s ease, background 0.06s ease;
+  }
+  #firePad.active {
+    transform: scale(0.9);
+    background: radial-gradient(circle, rgba(250,204,21,0.55) 0%, rgba(239,68,68,0.42) 100%);
+    border-color: #fde047;
+    color: #fff;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    #firePad { opacity: 0.42; font-size: 10px; }
+  }
+
+  /* Brief orientation / status toast */
+  #toast {
+    position: absolute;
+    left: 50%;
+    bottom: max(14px, calc(var(--safe-b) + 10px));
+    transform: translateX(-50%);
+    background: rgba(8, 14, 30, 0.88);
+    border: 1px solid rgba(253, 224, 71, 0.55);
+    color: #fef08a;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 999px;
+    z-index: 80;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Overlays */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: max(12px, var(--safe-t)) max(16px, var(--safe-r)) max(12px, var(--safe-b)) max(16px, var(--safe-l));
+    background: rgba(5, 9, 20, 0.46);
+    backdrop-filter: blur(2px);
+  }
+  .overlay.hidden { display: none !important; }
+
+  /* Title overlay — vibrant arcade logo over live demo */
+  #titleOverlay {
+    background: linear-gradient(180deg, rgba(6,10,24,0.45) 0%, rgba(6,10,24,0.18) 55%, rgba(6,10,24,0.72) 100%);
+  }
+  .logo-wrap {
+    text-align: center;
+    margin-bottom: 12px;
+    filter: drop-shadow(0 5px 10px rgba(0,0,0,0.75));
+  }
+  .logo-sub {
+    font-size: clamp(10px, calc(var(--lw) * 0.017), 14px);
+    font-weight: 800;
+    letter-spacing: 0.28em;
+    color: #fde047;
+    text-shadow: 0 2px 0 #7c2d12;
+    margin-bottom: 4px;
+  }
+  .logo-main {
+    font-size: clamp(26px, calc(var(--lw) * 0.062), 52px);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    background: linear-gradient(180deg, #fff7d6 0%, #fde047 38%, #f97316 72%, #dc2626 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-stroke: 1.5px #450a0a;
+    line-height: 1.08;
+  }
+  .logo-en {
+    font-size: clamp(10px, calc(var(--lw) * 0.016), 13px);
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: #93c5fd;
+    margin-top: 4px;
+    text-shadow: 0 2px 4px #000;
+  }
+  .title-hi {
+    font-family: monospace;
+    font-size: clamp(12px, calc(var(--lw) * 0.018), 15px);
+    font-weight: 800;
+    color: #fef08a;
+    background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(253,224,71,0.4);
+    border-radius: 999px;
+    padding: 3px 14px;
+    margin-bottom: 12px;
+  }
+  .btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .arc-btn {
+    border: 2px solid #fef08a;
+    background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+    color: #fff;
+    font-size: clamp(13px, calc(var(--lw) * 0.022), 18px);
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    padding: 10px 26px;
+    border-radius: 12px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 #7f1d1d, 0 8px 18px rgba(0,0,0,0.55);
+    transition: transform 0.08s ease;
+  }
+  .arc-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #7f1d1d; }
+  .arc-btn.secondary {
+    background: linear-gradient(180deg, #2563eb 0%, #1e3a8a 100%);
+    border-color: #93c5fd;
+    box-shadow: 0 4px 0 #172554, 0 8px 18px rgba(0,0,0,0.55);
+  }
+  .arc-btn.green {
+    background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+    border-color: #bbf7d0;
+    box-shadow: 0 4px 0 #14532d, 0 8px 18px rgba(0,0,0,0.55);
+  }
+  .ctrl-hint {
+    margin-top: 10px;
+    font-size: clamp(10px, calc(var(--lw) * 0.015), 12px);
+    color: rgba(241,245,249,0.92);
+    background: rgba(5,10,24,0.68);
+    padding: 5px 14px;
+    border-radius: 8px;
+    text-align: center;
+  }
+
+  /* Modal Panels (Pause / Stage Select / Game Over / Ending) */
+  #stageModal {
+    z-index: 65;
+    background: rgba(5, 9, 20, 0.86);
+  }
+  .panel {
+    width: min(94%, 680px);
+    max-height: 88%;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    background: rgba(10, 16, 36, 0.94);
+    border: 2px solid #facc15;
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+    text-align: center;
+  }
+  .panel h2 {
+    font-size: clamp(15px, calc(var(--lw) * 0.026), 22px);
+    color: #fde047;
+    margin-bottom: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  /* Stage Select 17-location grid */
+  #stageGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+    text-align: left;
+    margin-bottom: 12px;
+  }
+  .loc-card {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 8px;
+    padding: 6px 8px;
+  }
+  .loc-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #f8fafc;
+    margin-bottom: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .loc-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .st-btn {
+    flex: 1 1 auto;
+    border: none;
+    border-radius: 5px;
+    padding: 4px 5px;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    color: #fff;
+  }
+  .st-btn.tod-0 { background: linear-gradient(180deg, #0ea5e9, #0369a1); }
+  .st-btn.tod-1 { background: linear-gradient(180deg, #f97316, #b45309); }
+  .st-btn.tod-2 { background: linear-gradient(180deg, #6366f1, #312e81); }
+  .st-btn:active { transform: scale(0.94); }
+
+  /* Ending Overlay sits softly at top-center so Easter Island Jeep shines */
+  #endingOverlay {
+    background: transparent;
+    justify-content: flex-start;
+    padding-top: 12%;
+    backdrop-filter: none;
+  }
+  .end-card {
+    background: rgba(8,14,32,0.78);
+    border: 2px solid #fde047;
+    border-radius: 14px;
+    padding: 12px 24px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="safeProbe" aria-hidden="true"></div>
+<div id="stageRoot">
+  <div id="app">
+    <canvas id="gameCanvas" width="768" height="480" aria-label="ポンピングワールド ゲーム画面"></canvas>
+  </div>
+
+  <!-- Minimal floating utility buttons -->
+  <div class="top-controls">
+    <button id="muteBtn" class="icon-btn" title="音量切替" aria-label="音量切替">🔊</button>
+    <button id="rotBtn" class="icon-btn" title="画面の向き切替" aria-label="画面の向き切替">⟳</button>
+    <button id="fsBtn" class="icon-btn" title="全画面横画面" aria-label="全画面表示">⛶</button>
+    <button id="pauseBtn" class="icon-btn" title="ポーズ / ステージ選択" aria-label="メニュー">⏸</button>
+  </div>
+
+  <!-- Subtle bottom-right dedicated shot button (in addition to tap anywhere!) -->
+  <button id="firePad" type="button" aria-label="ショット">SHOT</button>
+
+  <!-- Brief status toast -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Title Screen -->
+  <div id="titleOverlay" class="overlay">
+    <div class="logo-wrap">
+      <div class="logo-sub">WORLD TOUR ARCADE 1989 TRIBUTE</div>
+      <div class="logo-main">ポンピングワールド</div>
+      <div class="logo-en">17 LOCATIONS · ALL 50 STAGES</div>
+    </div>
+    <div class="title-hi">HI-SCORE <span id="titleHi">0010000</span></div>
+    <div class="btn-row">
+      <button id="startBtn" class="arc-btn">GAME START</button>
+      <button id="openStagesBtn" class="arc-btn secondary">STAGE SELECT</button>
+    </div>
+    <div class="ctrl-hint">スワイプ：左右移動・はしご昇降 ／ タップ（またはSHOT）：ショット</div>
+  </div>
+
+  <!-- Stage Select (All 17 Locations x 50 Stages) -->
+  <div id="stageModal" class="overlay hidden">
+    <div class="panel">
+      <h2>ステージセレクト（全17地域・全50面）</h2>
+      <div id="stageGrid"></div>
+      <button id="closeStagesBtn" class="arc-btn secondary">閉じる</button>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pauseModal" class="overlay hidden">
+    <div class="panel" style="max-width:340px">
+      <h2>PAUSED</h2>
+      <div class="btn-row" style="flex-direction:column; gap:10px">
+        <button id="resumeBtn" class="arc-btn green">ゲーム再開</button>
+        <button id="pauseStagesBtn" class="arc-btn secondary">ステージ選択</button>
+        <button id="pauseTitleBtn" class="arc-btn">タイトルに戻る</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / Continue -->
+  <div id="gameOverModal" class="overlay hidden">
+    <div class="panel" style="max-width:360px">
+      <h2>GAME OVER</h2>
+      <p style="margin-bottom:8px;font-size:14px;color:#e2e8f0">
+        到達: <strong id="goStage" style="color:#fde047">1-1 富士山</strong><br>
+        SCORE: <strong id="goScore" style="font-family:monospace;color:#fef08a">0000000</strong>
+      </p>
+      <p id="continueTimer" style="font-family:monospace;font-size:32px;font-weight:900;color:#fb923c;margin-bottom:8px">9</p>
+      <div class="btn-row">
+        <button id="continueBtn" class="arc-btn green">CONTINUE (3)</button>
+        <button id="goTitleBtn" class="arc-btn secondary">TITLE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ending Overlay -->
+  <div id="endingOverlay" class="overlay hidden">
+    <div class="end-card">
+      <h2 style="color:#fde047;margin-bottom:6px">ALL 50 STAGES CLEARED!</h2>
+      <p style="font-size:13px;color:#f8fafc;margin-bottom:10px">
+        世界17地域・全50ステージ完全制覇！<br>
+        FINAL SCORE: <strong id="endScore" style="font-family:monospace;color:#fef08a">0000000</strong>
+      </p>
+      <button id="endTitleBtn" class="arc-btn">タイトルに戻る</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// === 01_audio.js ===
+/* === 01_audio.js: Web Audio API 1989 Arcade Chiptune Sound Engine === */
+const Sound = (() => {
+  let ctx = null;
+  let masterGain = null;
+  let bgmGain = null;
+  let sfxGain = null;
+  let muted = false;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let currentTheme = -1;
+  let bgmPaused = false;
+  let tickToggle = false;
+
+  try {
+    muted = localStorage.getItem('pw_muted') === '1';
+  } catch (_) {}
+
+  function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : 0.72;
+      masterGain.connect(ctx.destination);
+
+      bgmGain = ctx.createGain();
+      bgmGain.gain.value = 0.24;
+      bgmGain.connect(masterGain);
+
+      sfxGain = ctx.createGain();
+      sfxGain.gain.value = 0.45;
+      sfxGain.connect(masterGain);
+    }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function setMuted(m) {
+    muted = !!m;
+    try { localStorage.setItem('pw_muted', muted ? '1' : '0'); } catch (_) {}
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, ctx.currentTime, 0.02);
+    }
+    return muted;
+  }
+
+  function isMuted() { return muted; }
+  function toggleMute() { return setMuted(!muted); }
+
+  // MIDI note to Hz
+  function hz(note) {
+    return note <= 0 ? 0 : 440 * Math.pow(2, (note - 69) / 12);
+  }
+
+  function tone(freq, dur, type, vol, dest, slideTo = 0, delay = 0) {
+    if (!ctx || freq <= 0 || muted) return;
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo > 0) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.008, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(dest || sfxGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.015);
+  }
+
+  let noiseBuf = null;
+  function noise(dur, vol, filterFreq = 1800, dest = null, delay = 0) {
+    if (!ctx || muted) return;
+    if (!noiseBuf) {
+      const len = ctx.sampleRate * 0.5;
+      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(filterFreq, t);
+    flt.Q.value = 1.0;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(dest || sfxGain);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+
+  // 8 distinct upbeat arcade melodies (note numbers, 0 = rest, 16th/8th steps)
+  const TRACKS = [
+    // 0: East Asia / Mt. Fuji / Guilin (pentatonic upbeat)
+    {
+      tempo: 138,
+      lead: [76,0,79,81, 84,0,81,79, 76,74,72,0, 74,76,79,0, 81,0,84,88, 86,0,84,81, 79,0,76,74, 72,0,0,0],
+      bass: [48,0,55,0, 48,0,55,0, 45,0,52,0, 45,0,52,0, 41,0,48,0, 43,0,50,0, 48,0,55,0, 48,55,52,50],
+      arp:  [60,64,67,64, 60,64,67,64, 57,60,64,60, 57,60,64,60, 53,57,60,57, 55,59,62,59, 60,64,67,72, 67,64,60,0],
+      wave: 'square'
+    },
+    // 1: Southeast Asia / Emerald Temple / Angkor Wat
+    {
+      tempo: 142,
+      lead: [74,76,79,0, 81,0,79,76, 74,0,72,69, 72,74,76,0, 79,0,81,84, 86,84,81,79, 76,0,74,72, 74,0,0,0],
+      bass: [50,0,57,0, 48,0,55,0, 45,0,52,0, 43,0,50,0, 48,0,55,0, 50,0,57,0, 45,0,52,0, 50,57,55,52],
+      arp:  [62,67,69,67, 60,64,67,64, 57,62,64,62, 55,59,62,59, 60,64,67,64, 62,67,69,74, 69,64,62,60, 62,0,0,0],
+      wave: 'square'
+    },
+    // 2: Outback / Savanna (Ayers Rock / Kenya)
+    {
+      tempo: 146,
+      lead: [72,0,72,74, 76,0,79,0, 81,79,76,74, 72,0,67,0, 74,0,74,76, 79,0,81,0, 84,81,79,76, 79,0,0,0],
+      bass: [48,0,48,55, 48,0,55,0, 41,0,41,48, 48,0,55,0, 43,0,43,50, 45,0,52,0, 41,0,48,0, 43,50,55,50],
+      arp:  [60,67,64,67, 60,67,64,67, 60,65,69,65, 60,64,67,64, 62,67,71,67, 60,64,69,64, 60,65,69,65, 62,67,71,0],
+      wave: 'sawtooth'
+    },
+    // 3: Desert / Mystique (Taj Mahal / Egypt)
+    {
+      tempo: 136,
+      lead: [69,0,70,73, 74,0,76,74, 73,70,69,0, 67,69,70,0, 74,0,76,77, 79,77,76,74, 73,0,70,69, 69,0,0,0],
+      bass: [45,0,52,0, 46,0,53,0, 45,0,52,0, 43,0,50,0, 46,0,53,0, 45,0,52,0, 43,0,52,0, 45,52,49,45],
+      arp:  [57,61,64,61, 58,62,65,62, 57,61,64,61, 55,58,62,58, 58,62,65,62, 57,61,64,61, 55,58,61,64, 57,0,0,0],
+      wave: 'square'
+    },
+    // 4: Slavic / Leningrad
+    {
+      tempo: 144,
+      lead: [69,0,72,76, 81,0,80,76, 77,76,74,72, 74,0,76,0, 79,0,77,76, 74,0,72,71, 69,71,72,74, 76,0,0,0],
+      bass: [45,0,52,0, 45,0,52,0, 41,0,48,0, 43,0,50,0, 48,0,55,0, 43,0,50,0, 41,0,48,0, 40,47,52,47],
+      arp:  [57,60,64,60, 57,60,64,60, 53,57,60,57, 55,59,62,59, 60,64,67,64, 55,59,62,59, 53,57,60,57, 52,56,59,64],
+      wave: 'sawtooth'
+    },
+    // 5: Europe March (Paris / London / Barcelona / Athens)
+    {
+      tempo: 148,
+      lead: [72,76,79,0, 84,0,83,81, 79,0,76,74, 76,0,79,0, 81,0,79,77, 76,0,74,72, 74,76,77,74, 72,0,0,0],
+      bass: [48,0,55,0, 48,0,55,0, 45,0,52,0, 45,0,52,0, 41,0,48,0, 48,0,55,0, 43,0,50,0, 48,55,52,48],
+      arp:  [60,64,67,64, 60,64,67,64, 57,60,64,60, 57,60,64,60, 53,57,60,57, 60,64,67,64, 55,59,62,59, 60,64,67,0],
+      wave: 'square'
+    },
+    // 6: New York Jazz Rock
+    {
+      tempo: 156,
+      lead: [74,0,77,81, 80,79,77,74, 72,0,76,79, 81,0,79,76, 77,0,81,84, 83,81,79,77, 76,74,72,74, 79,0,0,0],
+      bass: [50,0,53,55, 57,0,55,53, 48,0,52,55, 57,0,55,52, 46,0,50,53, 48,0,52,55, 45,0,50,55, 43,50,55,59],
+      arp:  [62,65,69,72, 62,65,69,72, 60,64,67,71, 60,64,67,71, 58,62,65,69, 60,64,67,71, 57,62,65,69, 62,67,71,0],
+      wave: 'sawtooth'
+    },
+    // 7: Maya / Antarctica / Easter Island (dramatic climax)
+    {
+      tempo: 152,
+      lead: [71,0,74,76, 79,0,78,76, 74,0,71,69, 71,74,78,0, 81,0,79,78, 76,0,74,71, 74,0,78,81, 83,0,0,0],
+      bass: [47,0,54,0, 47,0,54,0, 43,0,50,0, 45,0,52,0, 48,0,55,0, 43,0,50,0, 45,0,52,0, 47,54,59,54],
+      arp:  [59,62,66,62, 59,62,66,62, 55,59,62,59, 57,61,64,61, 60,64,67,64, 55,59,62,59, 57,62,66,62, 59,66,71,0],
+      wave: 'square'
+    }
+  ];
+
+  function startBgm(themeIdx, fast = false) {
+    ensure();
+    stopBgm();
+    currentTheme = themeIdx % TRACKS.length;
+    const tr = TRACKS[currentTheme];
+    bgmStep = 0;
+    bgmPaused = false;
+    const bpm = fast ? tr.tempo * 1.18 : tr.tempo;
+    const stepMs = (60 / bpm / 2) * 1000;
+
+    bgmTimer = setInterval(() => {
+      if (bgmPaused || muted || !ctx || ctx.state !== 'running') return;
+      const i = bgmStep % tr.lead.length;
+      const l = tr.lead[i];
+      const b = tr.bass[i];
+      const a = tr.arp[i];
+
+      if (l > 0) tone(hz(l), stepMs * 0.001 * 0.92, tr.wave, 0.24, bgmGain);
+      if (b > 0) tone(hz(b), stepMs * 0.001 * 0.85, 'triangle', 0.36, bgmGain);
+      if (a > 0) tone(hz(a), stepMs * 0.001 * 0.45, 'square', 0.07, bgmGain);
+
+      // crisp retro percussion
+      if (i % 4 === 0) {
+        tone(110, 0.07, 'sine', 0.28, bgmGain, 42);
+      } else if (i % 4 === 2) {
+        noise(0.055, 0.14, 2400, bgmGain);
+      }
+      if (i % 2 === 1) {
+        noise(0.025, 0.045, 7200, bgmGain);
+      }
+      bgmStep++;
+    }, stepMs);
+  }
+
+  function stopBgm() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  function pauseBgm(p) {
+    bgmPaused = !!p;
+  }
+
+  // SFX library
+  function playShot(isVulcan = false) {
+    ensure();
+    if (isVulcan) {
+      tone(880, 0.06, 'square', 0.16, sfxGain, 260);
+      noise(0.04, 0.09, 3200, sfxGain);
+    } else {
+      tone(320, 0.09, 'sawtooth', 0.16, sfxGain, 980);
+      tone(520, 0.07, 'square', 0.08, sfxGain, 1280, 0.02);
+    }
+  }
+
+  function playAnchor() {
+    ensure();
+    tone(1100, 0.05, 'square', 0.12, sfxGain, 660);
+  }
+
+  function playPop(size) {
+    ensure();
+    const base = [920, 680, 480, 320][size] || 500;
+    tone(base, 0.11, 'square', 0.22, sfxGain, base * 0.28);
+    noise(0.08, 0.18, 1200 + size * -200, sfxGain);
+    tone(base * 1.4, 0.06, 'triangle', 0.14, sfxGain, base * 0.6, 0.02);
+  }
+
+  function playBlockBreak() {
+    ensure();
+    noise(0.14, 0.22, 950, sfxGain);
+    tone(180, 0.12, 'sawtooth', 0.18, sfxGain, 60);
+  }
+
+  function playItemSpawn() {
+    ensure();
+    tone(660, 0.07, 'triangle', 0.16, sfxGain, 990);
+    tone(990, 0.09, 'triangle', 0.16, sfxGain, 1320, 0.05);
+  }
+
+  function playItemGet(isWeapon = false) {
+    ensure();
+    const notes = isWeapon ? [523, 659, 784, 1046] : [587, 784, 988];
+    notes.forEach((f, i) => tone(f, 0.09, 'square', 0.18, sfxGain, f * 1.04, i * 0.055));
+  }
+
+  function playOneUp() {
+    ensure();
+    const seq = [523, 659, 784, 659, 1046, 1318];
+    seq.forEach((f, i) => tone(f, 0.1, 'square', 0.22, sfxGain, 0, i * 0.065));
+  }
+
+  function playTick() {
+    ensure();
+    tickToggle = !tickToggle;
+    tone(tickToggle ? 1400 : 1080, 0.035, 'square', 0.11, sfxGain);
+  }
+
+  function playDynamite() {
+    ensure();
+    noise(0.38, 0.32, 480, sfxGain);
+    tone(220, 0.35, 'sawtooth', 0.24, sfxGain, 45);
+    tone(420, 0.18, 'square', 0.16, sfxGain, 90, 0.08);
+  }
+
+  function playShieldBreak() {
+    ensure();
+    tone(880, 0.12, 'sawtooth', 0.22, sfxGain, 220);
+    tone(660, 0.18, 'square', 0.18, sfxGain, 140, 0.06);
+  }
+
+  function playEnemyHit() {
+    ensure();
+    tone(760, 0.08, 'square', 0.18, sfxGain, 220);
+    noise(0.06, 0.12, 2200, sfxGain);
+  }
+
+  function playStun() {
+    ensure();
+    tone(420, 0.09, 'square', 0.18, sfxGain, 280);
+    tone(320, 0.09, 'square', 0.18, sfxGain, 220, 0.09);
+  }
+
+  function playHurt() {
+    ensure();
+    stopBgm();
+    const seq = [440, 392, 349, 294, 247, 196, 147];
+    seq.forEach((f, i) => tone(f, 0.11, 'sawtooth', 0.24, sfxGain, f * 0.85, i * 0.07));
+  }
+
+  function playStageClear() {
+    ensure();
+    stopBgm();
+    const seq = [523, 523, 659, 784, 659, 1046];
+    const durs = [0.09, 0.09, 0.11, 0.11, 0.11, 0.34];
+    let t = 0;
+    seq.forEach((f, i) => {
+      tone(f, durs[i], 'square', 0.22, sfxGain, 0, t);
+      tone(f * 0.5, durs[i], 'triangle', 0.18, sfxGain, 0, t);
+      t += durs[i] + 0.02;
+    });
+  }
+
+  function playTimeWarn() {
+    ensure();
+    tone(1200, 0.07, 'square', 0.18, sfxGain, 900);
+    tone(1200, 0.07, 'square', 0.18, sfxGain, 900, 0.11);
+  }
+
+  function playPlane() {
+    ensure();
+    tone(180, 0.55, 'sawtooth', 0.12, sfxGain, 320);
+    noise(0.55, 0.09, 600, sfxGain);
+  }
+
+  function playEndingFanfare() {
+    ensure();
+    stopBgm();
+    const melody = [523,587,659,784, 880,784,659,523, 659,784,880,1046, 988,880,784,1046];
+    melody.forEach((f, i) => {
+      tone(f, 0.22, 'square', 0.18, sfxGain, 0, i * 0.22);
+      tone(f * 0.5, 0.22, 'triangle', 0.16, sfxGain, 0, i * 0.22);
+    });
+  }
+
+  function playUiClick() {
+    ensure();
+    tone(880, 0.05, 'square', 0.12, sfxGain, 1180);
+  }
+
+  return {
+    ensure, setMuted, isMuted, toggleMute,
+    startBgm, stopBgm, pauseBgm,
+    playShot, playAnchor, playPop, playBlockBreak,
+    playItemSpawn, playItemGet, playOneUp, playTick,
+    playDynamite, playShieldBreak, playEnemyHit, playStun,
+    playHurt, playStageClear, playTimeWarn, playPlane,
+    playEndingFanfare, playUiClick
+  };
+})();
+
+
+// === 02_stages.js ===
+/* === 02_stages.js: 17 Locations x 3 Stages (Easter Island x 2) = 50 Stages === */
+// Logical playfield: X in [8, 376] (W=368), Y in [8, 200] (H=192)
+// Balloon sizes: 3=XL(r=24), 2=L(r=16), 1=M(r=10), 0=S(r=5.5)
+// Time of day: 0=DAY(朝), 1=EVENING(夕), 2=NIGHT(夜)
+
+const WORLD = {
+  W: 384,
+  H: 240,
+  LEFT: 8,
+  RIGHT: 376,
+  TOP: 8,
+  FLOOR: 200,
+  HUD_Y: 208
+};
+
+const LOCATIONS = [
+  { id: 'fuji',      num: 1,  jp: '富士山',           en: 'MT.FUJI',         country: 'JAPAN',       mx: 0.85, my: 0.38, bgm: 0, enemy: 'crab',   stages: 3, times: [0,1,2], wall: '#7c5338', wallHi: '#a97450', brick: '#d96b3b', solid: '#6e7681' },
+  { id: 'keirin',    num: 2,  jp: '桂林',             en: 'MT.KEIRIN',       country: 'CHINA',       mx: 0.77, my: 0.44, bgm: 0, enemy: 'bird',   stages: 3, times: [0,1,2], wall: '#4f6d52', wallHi: '#789c7a', brick: '#c98838', solid: '#66756b' },
+  { id: 'emerald',   num: 3,  jp: 'エメラルド寺院',   en: 'EMERALD TEMPLE',  country: 'THAILAND',    mx: 0.74, my: 0.54, bgm: 1, enemy: 'owl',    stages: 3, times: [0,1,2], wall: '#9a7a26', wallHi: '#d4b24e', brick: '#2ea86f', solid: '#8a7352' },
+  { id: 'angkor',    num: 4,  jp: 'アンコールワット', en: 'ANGKOR WAT',      country: 'CAMBODIA',    mx: 0.76, my: 0.56, bgm: 1, enemy: 'hermit', stages: 3, times: [0,1,2], wall: '#6f6552', wallHi: '#9b8f78', brick: '#b8834b', solid: '#5e5b52' },
+  { id: 'ayers',     num: 5,  jp: 'エアーズロック',   en: 'AYERS ROCK',      country: 'AUSTRALIA',   mx: 0.84, my: 0.74, bgm: 2, enemy: 'crab',   stages: 3, times: [0,1,2], wall: '#8f442a', wallHi: '#c46c48', brick: '#e08d42', solid: '#7a483b' },
+  { id: 'taj',       num: 6,  jp: 'タージ・マハル',   en: 'TAJ MAHAL',       country: 'INDIA',       mx: 0.67, my: 0.49, bgm: 3, enemy: 'bird',   stages: 3, times: [0,1,2], wall: '#a89f91', wallHi: '#dcd5c9', brick: '#d9986b', solid: '#8c949c' },
+  { id: 'leningrad', num: 7,  jp: 'レニングラード',   en: 'LENINGRAD',       country: 'U.S.S.R.',    mx: 0.55, my: 0.22, bgm: 4, enemy: 'owl',    stages: 3, times: [0,1,2], wall: '#5e3d42', wallHi: '#946269', brick: '#c94c4c', solid: '#6d7885' },
+  { id: 'paris',     num: 8,  jp: 'パリ',             en: 'PARIS',           country: 'FRANCE',      mx: 0.46, my: 0.30, bgm: 5, enemy: 'bird',   stages: 3, times: [0,1,2], wall: '#5b564e', wallHi: '#8d8579', brick: '#d99b5e', solid: '#636c7a' },
+  { id: 'london',    num: 9,  jp: 'ロンドン',         en: 'LONDON',          country: 'U.K.',        mx: 0.44, my: 0.27, bgm: 5, enemy: 'crab',   stages: 3, times: [0,1,2], wall: '#58443d', wallHi: '#8a6d62', brick: '#b84b44', solid: '#677078' },
+  { id: 'barcelona', num: 10, jp: 'バルセロナ',       en: 'BARCELONA',       country: 'SPAIN',       mx: 0.45, my: 0.35, bgm: 5, enemy: 'hermit', stages: 3, times: [0,1,2], wall: '#8f5f3b', wallHi: '#c48d62', brick: '#e07a3c', solid: '#786b60' },
+  { id: 'athens',    num: 11, jp: 'アテネ',           en: 'ATHENS',          country: 'GREECE',      mx: 0.52, my: 0.37, bgm: 5, enemy: 'owl',    stages: 3, times: [0,1,2], wall: '#918d82', wallHi: '#cfc9bc', brick: '#679bc4', solid: '#7f8a96' },
+  { id: 'egypt',     num: 12, jp: 'エジプト',         en: 'EGYPT',           country: 'EGYPT',       mx: 0.54, my: 0.44, bgm: 3, enemy: 'crab',   stages: 3, times: [0,1,2], wall: '#9c7840', wallHi: '#d4ac6a', brick: '#d99b3d', solid: '#8a7554' },
+  { id: 'kenya',     num: 13, jp: 'ケニア',           en: 'KENYA',           country: 'KENYA',       mx: 0.56, my: 0.60, bgm: 2, enemy: 'bird',   stages: 3, times: [0,1,2], wall: '#6b5134', wallHi: '#9e7a52', brick: '#c97e38', solid: '#5e564a' },
+  { id: 'newyork',   num: 14, jp: 'ニューヨーク',     en: 'NEW YORK',        country: 'U.S.A.',      mx: 0.25, my: 0.35, bgm: 6, enemy: 'owl',    stages: 3, times: [0,1,2], wall: '#465261', wallHi: '#73859c', brick: '#d97642', solid: '#5e6b78' },
+  { id: 'maya',      num: 15, jp: 'マヤ遺跡',         en: 'MAYA RUINS',      country: 'MEXICO',      mx: 0.19, my: 0.49, bgm: 7, enemy: 'hermit', stages: 3, times: [0,1,2], wall: '#526348', wallHi: '#7f9970', brick: '#9c8b4e', solid: '#5e635a' },
+  { id: 'antarctica',num: 16, jp: '南極',             en: 'ANTARCTICA',      country: 'SOUTH POLE',  mx: 0.52, my: 0.90, bgm: 7, enemy: 'crab',   stages: 3, times: [0,1,2], wall: '#4a7a99', wallHi: '#8dc4e6', brick: '#70b9e0', solid: '#5d84a3' },
+  { id: 'easter',    num: 17, jp: 'イースター島',     en: 'EASTER ISLAND',   country: 'CHILE',       mx: 0.14, my: 0.78, bgm: 7, enemy: 'all',    stages: 2, times: [1,2],   wall: '#52575e', wallHi: '#838b96', brick: '#c97848', solid: '#4b5059' }
+];
+
+// Helper constructors
+// b(x, y, size, dir, color) -> color: 'red','blue','green','gold','ice','purple'
+const B = (x, y, size, dir = 1, color = 'red') => ({ x, y, size, dir, color });
+// k(x, y, w, h, kind, item) -> kind: 'solid' | 'break' | 'hidden'
+const S = (x, y, w, h) => ({ x, y, w, h, kind: 'solid', item: null });
+const K = (x, y, w, h, item = null) => ({ x, y, w, h, kind: 'break', item });
+const H = (x, y, w, h, item = 'cake') => ({ x, y, w, h, kind: 'hidden', item });
+// L(x, y, h) -> ladder (width fixed at 20, centered at x)
+const L = (x, y, h) => ({ x: x - 10, y, w: 20, h });
+
+// Balloon color cycle per region
+const REGION_COLORS = [
+  ['red','red','blue'],
+  ['red','green','blue'],
+  ['green','red','gold'],
+  ['red','blue','green'],
+  ['red','gold','blue'],
+  ['blue','red','green'],
+  ['red','blue','purple'],
+  ['blue','red','gold'],
+  ['red','green','blue'],
+  ['gold','red','purple'],
+  ['blue','green','red'],
+  ['gold','red','blue'],
+  ['red','green','gold'],
+  ['blue','purple','red'],
+  ['green','gold','red'],
+  ['ice','blue','ice'],
+  ['red','purple']
+];
+
+// All 50 hand-crafted stages (balanced, varied, iconic Pomping World layouts)
+const RAW_STAGES = [
+  // === 1. 富士山 (Mt. Fuji) ===
+  { time: 100, p: 192, eRate: 0, balls: [B(96, 62, 3, 1, 'red')], blocks: [], ladders: [] },
+  { time: 100, p: 192, eRate: 0, balls: [B(82, 58, 3, 1, 'red'), B(302, 128, 1, -1, 'blue')], blocks: [K(176, 118, 32, 12, 'double'), K(176, 130, 32, 12, 'clock')], ladders: [] },
+  { time: 100, p: 192, eRate: 14, balls: [B(84, 58, 3, 1, 'red'), B(298, 58, 2, -1, 'blue')], blocks: [S(112, 126, 32, 10), S(240, 126, 32, 10), K(176, 86, 32, 12, 'power'), H(176, 146, 24, 10, 'fruit')], ladders: [] },
+
+  // === 2. 桂林 (Mt. Keirin) ===
+  { time: 100, p: 192, eRate: 12, balls: [B(72, 60, 3, 1, 'red'), B(312, 60, 2, -1, 'green')], blocks: [S(152, 118, 80, 10)], ladders: [L(192, 118, 82)] },
+  { time: 100, p: 120, eRate: 11, balls: [B(290, 56, 3, -1, 'green'), B(92, 100, 2, 1, 'red')], blocks: [S(72, 136, 56, 10), S(256, 136, 56, 10), K(168, 92, 48, 12, 'vulcan')], ladders: [L(100, 136, 64), L(284, 136, 64)] },
+  { time: 105, p: 120, eRate: 10, balls: [B(78, 56, 3, 1, 'blue'), B(304, 56, 3, -1, 'red')], blocks: [S(184, 120, 16, 80), K(120, 100, 32, 12, 'double'), K(232, 100, 32, 12, 'shield')], ladders: [] },
+
+  // === 3. エメラルド寺院 (Emerald Temple) ===
+  { time: 100, p: 192, eRate: 11, balls: [B(82, 58, 3, 1, 'green'), B(298, 58, 3, -1, 'red')], blocks: [S(64, 112, 48, 10), S(272, 112, 48, 10), K(168, 112, 48, 12, 'clock')], ladders: [L(88, 112, 88), L(296, 112, 88)] },
+  { time: 105, p: 192, eRate: 10, balls: [B(96, 54, 3, 1, 'red'), B(192, 124, 1, 1, 'gold'), B(288, 54, 2, -1, 'green')], blocks: [S(136, 88, 112, 10), K(176, 140, 32, 12, 'power'), H(64, 128, 24, 10, '1up')], ladders: [L(192, 88, 112)] },
+  { time: 110, p: 192, eRate: 9, balls: [B(78, 56, 3, 1, 'gold'), B(298, 56, 3, -1, 'red'), B(192, 74, 1, 1, 'blue')], blocks: [S(112, 134, 48, 10), S(224, 134, 48, 10), K(160, 134, 64, 12, 'dynamite')], ladders: [L(136, 134, 66), L(248, 134, 66)] },
+
+  // === 4. アンコールワット (Angkor Wat) ===
+  { time: 105, p: 192, eRate: 11, balls: [B(88, 56, 3, 1, 'red'), B(296, 56, 3, -1, 'blue')], blocks: [S(56, 136, 64, 10), S(264, 136, 64, 10), S(156, 104, 72, 10), K(180, 144, 24, 12, 'double')], ladders: [L(88, 136, 64), L(296, 136, 64)] },
+  { time: 105, p: 192, eRate: 10, balls: [B(76, 54, 2, 1, 'green'), B(192, 54, 3, 1, 'red'), B(308, 54, 2, -1, 'green')], blocks: [S(120, 120, 16, 48), S(248, 120, 16, 48), K(136, 120, 112, 12, 'power')], ladders: [] },
+  { time: 110, p: 192, eRate: 9, balls: [B(74, 58, 3, 1, 'blue'), B(308, 58, 3, -1, 'red'), B(148, 114, 1, -1, 'gold'), B(236, 114, 1, 1, 'gold')], blocks: [S(172, 132, 40, 10), S(92, 92, 48, 10), S(244, 92, 48, 10), K(176, 78, 32, 12, 'shield'), H(180, 164, 24, 10, 'cake')], ladders: [L(116, 92, 108), L(268, 92, 108)] },
+
+  // === 5. エアーズロック (Ayers Rock) ===
+  { time: 100, p: 192, eRate: 10, balls: [B(82, 56, 3, 1, 'red'), B(298, 56, 3, -1, 'gold')], blocks: [K(88, 118, 48, 12, 'vulcan'), K(168, 118, 48, 12, 'hourglass'), K(248, 118, 48, 12, 'fruit')], ladders: [] },
+  { time: 105, p: 192, eRate: 9, balls: [B(78, 56, 3, 1, 'gold'), B(192, 54, 2, -1, 'red'), B(308, 56, 3, -1, 'blue')], blocks: [S(104, 122, 40, 10), S(240, 122, 40, 10), S(168, 86, 48, 10)], ladders: [L(192, 86, 114)] },
+  { time: 110, p: 192, eRate: 9, balls: [B(72, 58, 3, 1, 'red'), B(312, 58, 3, -1, 'red'), B(152, 74, 2, 1, 'gold'), B(232, 74, 2, -1, 'gold')], blocks: [S(64, 146, 36, 10), S(284, 146, 36, 10), K(144, 114, 96, 12, 'dynamite')], ladders: [L(82, 146, 54), L(302, 146, 54)] },
+
+  // === 6. タージ・マハル (Taj Mahal) ===
+  { time: 105, p: 192, eRate: 10, balls: [B(84, 58, 3, 1, 'blue'), B(300, 58, 3, -1, 'red')], blocks: [S(88, 116, 44, 10), S(170, 116, 44, 10), S(252, 116, 44, 10), K(176, 82, 32, 12, 'double')], ladders: [L(110, 116, 84), L(274, 116, 84)] },
+  { time: 105, p: 192, eRate: 9, balls: [B(80, 58, 3, 1, 'red'), B(192, 54, 2, 1, 'green'), B(304, 58, 3, -1, 'blue')], blocks: [S(184, 80, 16, 40), S(140, 120, 104, 10), K(64, 120, 36, 12, 'clock'), K(284, 120, 36, 12, 'shield')], ladders: [] },
+  { time: 110, p: 192, eRate: 8, balls: [B(76, 54, 3, 1, 'green'), B(192, 54, 3, -1, 'red'), B(308, 54, 3, -1, 'blue')], blocks: [S(92, 134, 48, 10), S(244, 134, 48, 10), K(140, 102, 104, 12, 'power'), H(180, 152, 24, 10, '1up')], ladders: [L(116, 134, 66), L(268, 134, 66)] },
+
+  // === 7. レニングラード (Leningrad) ===
+  { time: 105, p: 192, eRate: 10, balls: [B(78, 58, 3, 1, 'red'), B(306, 58, 3, -1, 'purple')], blocks: [S(56, 124, 56, 10), S(272, 124, 56, 10), S(160, 148, 64, 10), K(176, 98, 32, 12, 'vulcan')], ladders: [L(84, 124, 76), L(300, 124, 76)] },
+  { time: 110, p: 192, eRate: 9, balls: [B(82, 56, 3, 1, 'blue'), B(302, 56, 3, -1, 'red'), B(192, 66, 2, -1, 'purple')], blocks: [K(96, 104, 32, 12, 'double'), K(176, 104, 32, 12, 'hourglass'), K(256, 104, 32, 12, 'fruit'), S(136, 144, 112, 10)], ladders: [L(192, 144, 56)] },
+  { time: 115, p: 192, eRate: 8, balls: [B(74, 56, 3, 1, 'purple'), B(192, 54, 3, 1, 'red'), B(310, 56, 3, -1, 'blue')], blocks: [S(120, 96, 16, 48), S(248, 96, 16, 48), S(156, 144, 72, 10), K(64, 132, 32, 12, 'dynamite'), K(288, 132, 32, 12, 'clock')], ladders: [L(192, 144, 56)] },
+
+  // === 8. パリ (Paris) ===
+  { time: 105, p: 192, eRate: 9, balls: [B(84, 58, 3, 1, 'blue'), B(300, 58, 3, -1, 'red'), B(192, 116, 1, 1, 'gold')], blocks: [S(144, 136, 96, 10), S(168, 96, 48, 10), K(84, 112, 28, 12, 'power'), K(272, 112, 28, 12, 'shield')], ladders: [L(192, 96, 104)] },
+  { time: 110, p: 192, eRate: 8, balls: [B(76, 56, 3, 1, 'red'), B(308, 56, 3, -1, 'blue'), B(148, 86, 2, -1, 'gold'), B(236, 86, 2, 1, 'gold')], blocks: [S(56, 112, 48, 10), S(280, 112, 48, 10), K(152, 112, 80, 12, 'double')], ladders: [L(80, 112, 88), L(304, 112, 88)] },
+  { time: 115, p: 192, eRate: 8, balls: [B(72, 56, 3, 1, 'gold'), B(192, 54, 3, 1, 'blue'), B(312, 56, 3, -1, 'red')], blocks: [S(112, 134, 48, 10), S(224, 134, 48, 10), S(168, 88, 48, 10), K(112, 88, 32, 12, 'clock'), K(240, 88, 32, 12, 'vulcan'), H(180, 152, 24, 10, 'cake')], ladders: [L(136, 134, 66), L(248, 134, 66)] },
+
+  // === 9. ロンドン (London) ===
+  { time: 105, p: 192, eRate: 9, balls: [B(82, 56, 3, 1, 'red'), B(302, 56, 3, -1, 'green')], blocks: [S(104, 116, 16, 44), S(184, 116, 16, 44), S(264, 116, 16, 44), K(120, 116, 64, 12, 'double'), K(200, 116, 64, 12, 'hourglass')], ladders: [] },
+  { time: 110, p: 192, eRate: 8, balls: [B(78, 56, 3, 1, 'green'), B(192, 56, 2, -1, 'red'), B(306, 56, 3, -1, 'blue')], blocks: [S(64, 132, 64, 10), S(256, 132, 64, 10), S(148, 92, 88, 10), K(176, 146, 32, 12, 'power')], ladders: [L(96, 132, 68), L(288, 132, 68)] },
+  { time: 115, p: 192, eRate: 8, balls: [B(76, 54, 3, 1, 'blue'), B(308, 54, 3, -1, 'red'), B(136, 62, 2, 1, 'green'), B(248, 62, 2, -1, 'green')], blocks: [S(92, 102, 48, 10), S(244, 102, 48, 10), S(160, 140, 64, 10), K(176, 86, 32, 12, 'dynamite')], ladders: [L(116, 102, 98), L(268, 102, 98)] },
+
+  // === 10. バルセロナ (Barcelona) ===
+  { time: 110, p: 192, eRate: 9, balls: [B(82, 58, 3, 1, 'gold'), B(302, 58, 3, -1, 'red'), B(192, 74, 2, 1, 'purple')], blocks: [S(72, 112, 48, 10), S(168, 112, 48, 10), S(264, 112, 48, 10), K(128, 148, 32, 12, 'shield'), K(224, 148, 32, 12, 'fruit')], ladders: [L(96, 112, 88), L(288, 112, 88)] },
+  { time: 110, p: 120, eRate: 8, balls: [B(76, 56, 3, 1, 'red'), B(192, 56, 3, -1, 'gold'), B(308, 56, 2, -1, 'purple')], blocks: [S(184, 108, 16, 92), K(112, 108, 56, 12, 'vulcan'), K(216, 108, 56, 12, 'clock')], ladders: [] },
+  { time: 115, p: 192, eRate: 8, balls: [B(76, 56, 3, 1, 'purple'), B(192, 56, 3, 1, 'gold'), B(308, 56, 3, -1, 'red')], blocks: [S(88, 134, 48, 10), S(248, 134, 48, 10), S(148, 92, 88, 10), K(176, 148, 32, 12, 'power'), H(64, 96, 24, 10, '1up')], ladders: [L(112, 134, 66), L(272, 134, 66)] },
+
+  // === 11. アテネ (Athens) ===
+  { time: 110, p: 192, eRate: 9, balls: [B(82, 56, 3, 1, 'blue'), B(302, 56, 3, -1, 'red'), B(192, 74, 2, -1, 'green')], blocks: [S(64, 116, 16, 52), S(148, 116, 16, 52), S(220, 116, 16, 52), S(304, 116, 16, 52), K(164, 116, 56, 12, 'double')], ladders: [] },
+  { time: 110, p: 192, eRate: 8, balls: [B(78, 56, 3, 1, 'green'), B(306, 56, 3, -1, 'blue'), B(148, 130, 2, 1, 'red'), B(236, 130, 2, -1, 'red')], blocks: [S(84, 100, 216, 10), K(176, 148, 32, 12, 'clock')], ladders: [L(106, 100, 100), L(278, 100, 100)] },
+  { time: 115, p: 192, eRate: 7, balls: [B(76, 54, 3, 1, 'red'), B(192, 54, 3, 1, 'blue'), B(308, 54, 3, -1, 'green')], blocks: [S(56, 136, 48, 10), S(280, 136, 48, 10), S(136, 108, 112, 10), K(176, 84, 32, 12, 'dynamite'), K(176, 152, 32, 12, 'shield')], ladders: [L(80, 136, 64), L(192, 108, 92), L(304, 136, 64)] },
+
+  // === 12. エジプト (Egypt) ===
+  { time: 110, p: 192, eRate: 9, balls: [B(82, 56, 3, 1, 'gold'), B(302, 56, 3, -1, 'red'), B(192, 68, 2, 1, 'blue')], blocks: [S(160, 96, 64, 10), S(128, 124, 32, 10), S(224, 124, 32, 10), S(96, 152, 32, 10), S(256, 152, 32, 10), K(176, 140, 32, 12, 'power')], ladders: [] },
+  { time: 115, p: 192, eRate: 8, balls: [B(76, 54, 3, 1, 'red'), B(308, 54, 3, -1, 'gold'), B(136, 98, 2, 1, 'blue'), B(248, 98, 2, -1, 'blue')], blocks: [S(72, 128, 64, 10), S(248, 128, 64, 10), K(152, 128, 80, 12, 'hourglass'), K(176, 86, 32, 12, 'vulcan')], ladders: [L(104, 128, 72), L(280, 128, 72)] },
+  { time: 115, p: 192, eRate: 7, balls: [B(76, 54, 3, 1, 'blue'), B(192, 54, 3, -1, 'gold'), B(308, 54, 3, -1, 'red'), B(192, 126, 1, 1, 'gold')], blocks: [S(112, 104, 16, 48), S(256, 104, 16, 48), S(160, 146, 64, 10), K(128, 104, 128, 12, 'clock'), H(180, 168, 24, 10, 'cake')], ladders: [L(192, 146, 54)] },
+
+  // === 13. ケニア (Kenya / Kilimanjaro) ===
+  { time: 110, p: 192, eRate: 8, balls: [B(82, 56, 3, 1, 'red'), B(302, 56, 3, -1, 'green'), B(192, 66, 2, 1, 'gold')], blocks: [S(64, 126, 64, 10), S(256, 126, 64, 10), K(168, 102, 48, 12, 'double'), K(176, 146, 32, 12, 'shield')], ladders: [L(96, 126, 74), L(288, 126, 74)] },
+  { time: 115, p: 192, eRate: 8, balls: [B(74, 54, 3, 1, 'green'), B(192, 54, 3, 1, 'red'), B(310, 54, 3, -1, 'gold')], blocks: [S(120, 134, 40, 10), S(224, 134, 40, 10), S(80, 94, 48, 10), S(256, 94, 48, 10), K(168, 94, 48, 12, 'power')], ladders: [L(140, 134, 66), L(244, 134, 66)] },
+  { time: 120, p: 192, eRate: 7, balls: [B(76, 54, 3, 1, 'gold'), B(308, 54, 3, -1, 'red'), B(136, 58, 2, -1, 'green'), B(248, 58, 2, 1, 'green')], blocks: [S(184, 96, 16, 64), S(104, 126, 56, 10), S(224, 126, 56, 10), K(176, 80, 32, 12, 'dynamite')], ladders: [] },
+
+  // === 14. ニューヨーク (New York) ===
+  { time: 115, p: 192, eRate: 8, balls: [B(78, 54, 3, 1, 'blue'), B(306, 54, 3, -1, 'purple'), B(192, 62, 2, 1, 'red')], blocks: [S(72, 118, 16, 82), S(184, 96, 16, 56), S(296, 118, 16, 82), K(120, 118, 48, 12, 'vulcan'), K(216, 118, 48, 12, 'clock')], ladders: [] },
+  { time: 115, p: 192, eRate: 7, balls: [B(74, 54, 3, 1, 'purple'), B(192, 54, 3, -1, 'blue'), B(310, 54, 3, -1, 'red')], blocks: [S(92, 132, 48, 10), S(244, 132, 48, 10), S(148, 92, 88, 10), K(56, 92, 28, 12, 'shield'), K(300, 92, 28, 12, 'double'), H(180, 152, 24, 10, '1up')], ladders: [L(116, 132, 68), L(268, 132, 68)] },
+  { time: 120, p: 192, eRate: 7, balls: [B(76, 54, 3, 1, 'red'), B(308, 54, 3, -1, 'purple'), B(144, 62, 2, 1, 'blue'), B(240, 62, 2, -1, 'blue')], blocks: [S(56, 100, 64, 10), S(264, 100, 64, 10), S(148, 140, 88, 10), K(148, 100, 88, 12, 'power')], ladders: [L(88, 100, 100), L(192, 140, 60), L(296, 100, 100)] },
+
+  // === 15. マヤ遺跡 (Maya Ruins) ===
+  { time: 115, p: 192, eRate: 8, balls: [B(78, 54, 3, 1, 'green'), B(306, 54, 3, -1, 'gold'), B(192, 54, 2, 1, 'red')], blocks: [S(88, 142, 48, 10), S(248, 142, 48, 10), S(128, 114, 128, 10), K(176, 80, 32, 12, 'clock')], ladders: [L(112, 142, 58), L(272, 142, 58)] },
+  { time: 115, p: 192, eRate: 7, balls: [B(74, 54, 3, 1, 'gold'), B(192, 54, 3, 1, 'green'), B(310, 54, 3, -1, 'red'), B(192, 122, 1, -1, 'gold')], blocks: [S(56, 112, 56, 10), S(272, 112, 56, 10), S(160, 142, 64, 10), K(144, 102, 32, 12, 'double'), K(208, 102, 32, 12, 'hourglass')], ladders: [L(84, 112, 88), L(300, 112, 88)] },
+  { time: 120, p: 192, eRate: 7, balls: [B(76, 54, 3, 1, 'red'), B(192, 54, 3, -1, 'gold'), B(308, 54, 3, -1, 'green'), B(164, 118, 2, 1, 'red')], blocks: [S(120, 96, 16, 48), S(248, 96, 16, 48), S(136, 144, 112, 10), K(64, 126, 36, 12, 'dynamite'), K(284, 126, 36, 12, 'shield')], ladders: [L(192, 144, 56)] },
+
+  // === 16. 南極 (Antarctica) ===
+  { time: 115, p: 192, eRate: 8, balls: [B(76, 54, 3, 1, 'ice'), B(192, 54, 3, -1, 'blue'), B(308, 54, 3, -1, 'ice')], blocks: [S(72, 122, 48, 10), S(168, 122, 48, 10), S(264, 122, 48, 10), K(128, 88, 32, 12, 'vulcan'), K(224, 88, 32, 12, 'clock')], ladders: [L(96, 122, 78), L(288, 122, 78)] },
+  { time: 120, p: 192, eRate: 7, balls: [B(74, 54, 3, 1, 'blue'), B(310, 54, 3, -1, 'ice'), B(140, 58, 2, 1, 'ice'), B(244, 58, 2, -1, 'blue'), B(192, 126, 1, 1, 'ice')], blocks: [S(104, 102, 48, 10), S(232, 102, 48, 10), S(156, 144, 72, 10), K(176, 86, 32, 12, 'power'), H(180, 166, 24, 10, '1up')], ladders: [L(128, 102, 98), L(256, 102, 98)] },
+  { time: 120, p: 192, eRate: 6, balls: [B(72, 54, 3, 1, 'ice'), B(192, 52, 3, 1, 'blue'), B(312, 54, 3, -1, 'ice'), B(118, 108, 2, -1, 'blue'), B(266, 108, 2, 1, 'ice')], blocks: [S(184, 112, 16, 48), S(80, 134, 64, 10), S(240, 134, 64, 10), K(152, 96, 80, 12, 'dynamite')], ladders: [L(112, 134, 66), L(272, 134, 66)] },
+
+  // === 17. イースター島 (Easter Island — FINAL 2 STAGES: 49 & 50) ===
+  { time: 120, p: 192, eRate: 6, balls: [B(72, 54, 3, 1, 'red'), B(192, 46, 3, -1, 'purple'), B(312, 54, 3, -1, 'red'), B(136, 124, 2, 1, 'gold'), B(248, 124, 2, -1, 'gold')], blocks: [S(64, 128, 48, 10), S(272, 128, 48, 10), S(148, 96, 88, 10), K(116, 146, 32, 12, 'power'), K(236, 146, 32, 12, 'shield'), K(176, 80, 32, 12, 'clock')], ladders: [L(88, 128, 72), L(296, 128, 72)] },
+  { time: 130, p: 192, eRate: 6, balls: [B(72, 52, 3, 1, 'purple'), B(192, 50, 3, 1, 'red'), B(312, 52, 3, -1, 'purple'), B(128, 128, 2, 1, 'gold'), B(256, 128, 2, -1, 'gold'), B(192, 128, 2, -1, 'blue')], blocks: [S(56, 132, 48, 10), S(280, 132, 48, 10), S(128, 100, 48, 10), S(208, 100, 48, 10), K(176, 100, 32, 12, 'dynamite'), K(108, 148, 32, 12, 'double'), K(244, 148, 32, 12, 'vulcan'), H(180, 164, 24, 10, 'cake')], ladders: [L(80, 132, 68), L(152, 100, 100), L(232, 100, 100), L(304, 132, 68)] }
+];
+
+// Build flat STAGES[0..49] array with metadata
+const STAGES = [];
+(() => {
+  let idx = 0;
+  for (let li = 0; li < LOCATIONS.length; li++) {
+    const loc = LOCATIONS[li];
+    for (let si = 0; si < loc.stages; si++) {
+      const raw = RAW_STAGES[idx];
+      if (!raw) throw new Error('Missing stage data at index ' + idx);
+      const timeOfDay = loc.times[si];
+      STAGES.push({
+        index: idx,            // 0..49
+        stageNum: idx + 1,     // 1..50
+        locIndex: li,          // 0..16
+        subStage: si + 1,      // 1..3 (1..2 for Easter)
+        label: `${loc.num}-${si + 1}`,
+        loc,
+        timeOfDay,             // 0=DAY, 1=EVENING, 2=NIGHT
+        timeName: ['朝', '夕', '夜'][timeOfDay],
+        timeNameEn: ['DAY', 'EVENING', 'NIGHT'][timeOfDay],
+        timeLimit: raw.time,
+        playerX: raw.p,
+        enemyRate: raw.eRate,  // 0 = none, else seconds between spawns
+        ballColorDefault: REGION_COLORS[li][si] || 'red',
+        balls: raw.balls.map(b => ({ ...b })),
+        blocks: raw.blocks.map(k => ({ ...k })),
+        ladders: raw.ladders.map(l => ({ ...l }))
+      });
+      idx++;
+    }
+  }
+})();
+
+
+// === 03_backgrounds.js ===
+/* === 03_backgrounds.js: 17 World Landmarks x Day/Evening/Night === */
+// High-detail arcade pixel-art style backgrounds rendered at 2x resolution (768x400)
+// mapped to logical playfield (x: 8..376, y: 8..200). Cached per stage key.
+
+const Backgrounds = (() => {
+  const cache = new Map();
+  const BG_W = 368;
+  const BG_H = 192;
+  const SCALE = 2; // 736x384 crisp internal detail
+
+  // Deterministic pseudo-random per location/seed
+  function rng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  // Sky palettes for 0=DAY, 1=EVENING, 2=NIGHT
+  const SKIES = [
+    // DAY
+    { top: '#2b7bd9', mid: '#63b4f0', bot: '#cdeeff', cloud: '#ffffff', cloudSh: '#b7d7f0', sun: '#fff4a3', sunGlow: 'rgba(255,244,163,0.32)', tint: 'rgba(255,255,255,0.0)', haze: 'rgba(215,240,255,0.30)', winOn: false, starAlpha: 0 },
+    // EVENING
+    { top: '#2d235c', mid: '#b84b60', bot: '#f7a952', cloud: '#ffd1a3', cloudSh: '#a84f6e', sun: '#ffe07a', sunGlow: 'rgba(255,140,70,0.40)', tint: 'rgba(210,80,55,0.16)', haze: 'rgba(255,160,90,0.28)', winOn: true, starAlpha: 0.25 },
+    // NIGHT
+    { top: '#081028', mid: '#132452', bot: '#243b6b', cloud: '#2a3d66', cloudSh: '#172342', sun: '#eef3ff', sunGlow: 'rgba(180,210,255,0.24)', tint: 'rgba(15,28,70,0.34)', haze: 'rgba(40,65,115,0.26)', winOn: true, starAlpha: 1.0 }
+  ];
+
+  // Slightly tinted custom skies for specific places
+  function getSky(locId, tod) {
+    const base = { ...SKIES[tod] };
+    if (locId === 'ayers' && tod === 1) { base.top = '#44204f'; base.mid = '#c94c38'; base.bot = '#ffac4a'; }
+    if (locId === 'egypt' && tod === 0) { base.top = '#2a85d4'; base.mid = '#78bff0'; base.bot = '#f7e5b7'; }
+    if (locId === 'kenya' && tod === 1) { base.top = '#3b1c47'; base.mid = '#cf4d30'; base.bot = '#ffca54'; }
+    if (locId === 'antarctica' && tod === 0) { base.top = '#3d8bc2'; base.mid = '#8ecae6'; base.bot = '#eaf6ff'; }
+    if (locId === 'antarctica' && tod === 2) { base.top = '#071229'; base.mid = '#0d294a'; base.bot = '#194766'; }
+    if (locId === 'easter' && tod === 1) { base.top = '#291c52'; base.mid = '#bf4259'; base.bot = '#ff9d4a'; }
+    if (locId === 'easter' && tod === 2) { base.top = '#070d21'; base.mid = '#142047'; base.bot = '#273a6e'; }
+    if (locId === 'london' && tod === 0) { base.top = '#5982a8'; base.mid = '#9cb8cf'; base.bot = '#e3eaf0'; }
+    return base;
+  }
+
+  function hexToRgb(h) {
+    const n = parseInt(h.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function mix(c1, c2, t) {
+    const a = hexToRgb(c1), b = hexToRgb(c2);
+    const r = Math.round(a[0] + (b[0] - a[0]) * t);
+    const g = Math.round(a[1] + (b[1] - a[1]) * t);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  function drawSky(ctx, sky, tod, locId, seed) {
+    // Banded retro sky gradient (gives gorgeous 16-bit arcade feel)
+    const bands = 22;
+    const bh = BG_H / bands;
+    for (let i = 0; i < bands; i++) {
+      const t = i / (bands - 1);
+      ctx.fillStyle = t < 0.55 ? mix(sky.top, sky.mid, t / 0.55) : mix(sky.mid, sky.bot, (t - 0.55) / 0.45);
+      ctx.fillRect(0, Math.floor(i * bh), BG_W, Math.ceil(bh) + 1);
+      // Subtle pixel dither strip between bands
+      if (i < bands - 1) {
+        const nextC = (i + 1) / (bands - 1);
+        ctx.fillStyle = nextC < 0.55 ? mix(sky.top, sky.mid, nextC / 0.55) : mix(sky.mid, sky.bot, (nextC - 0.55) / 0.45);
+        const dy = Math.floor((i + 1) * bh) - 1;
+        for (let x = (i % 2) * 2; x < BG_W; x += 4) {
+          ctx.fillRect(x, dy, 2, 1);
+        }
+      }
+    }
+
+    // Stars for evening/night
+    if (sky.starAlpha > 0) {
+      const r = rng(seed + 77);
+      const count = tod === 2 ? 95 : 28;
+      for (let i = 0; i < count; i++) {
+        const sx = Math.floor(r() * BG_W);
+        const sy = Math.floor(r() * (BG_H * 0.65));
+        const sz = r() > 0.85 ? 2 : 1;
+        ctx.fillStyle = r() > 0.7 ? `rgba(255,244,200,${sky.starAlpha * (0.5 + r() * 0.5)})` : `rgba(215,235,255,${sky.starAlpha * (0.4 + r() * 0.6)})`;
+        ctx.fillRect(sx, sy, sz, sz);
+      }
+    }
+
+    // Sun or Moon
+    const sx = (locId === 'fuji' || locId === 'egypt' || locId === 'kenya' || locId === 'easter') ? 184 : 292;
+    const sy = tod === 0 ? 40 : (tod === 1 ? 82 : 34);
+    const sr = tod === 1 ? 26 : (tod === 2 ? 16 : 15);
+    const g = ctx.createRadialGradient(sx, sy, sr * 0.4, sx, sy, sr * 3.2);
+    g.addColorStop(0, sky.sunGlow);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr * 3.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (tod === 2 && locId !== 'easter') {
+      // True transparent crescent moon via offscreen destination-out cutout
+      const ms = (sr + 6) * 2;
+      const mc = document.createElement('canvas');
+      mc.width = ms * SCALE;
+      mc.height = ms * SCALE;
+      const mctx = mc.getContext('2d');
+      mctx.scale(SCALE, SCALE);
+      const cx = ms / 2, cy = ms / 2;
+      mctx.fillStyle = sky.sun;
+      mctx.beginPath();
+      mctx.arc(cx, cy, sr, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.globalCompositeOperation = 'destination-out';
+      mctx.beginPath();
+      mctx.arc(cx + sr * 0.42, cy - sr * 0.2, sr * 0.82, 0, Math.PI * 2);
+      mctx.fill();
+      ctx.drawImage(mc, sx - ms / 2, sy - ms / 2, ms, ms);
+    } else {
+      ctx.fillStyle = sky.sun;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+      if (tod === 2 && locId === 'easter') {
+        // Full moon craters for final stage
+        ctx.fillStyle = 'rgba(170,185,215,0.45)';
+        ctx.beginPath(); ctx.arc(sx - 4, sy - 3, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + 5, sy + 4, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx + 3, sy - 6, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+
+  function drawCloudBank(ctx, sky, yBase, seed, count = 5) {
+    const r = rng(seed + 19);
+    for (let i = 0; i < count; i++) {
+      const cx = (i / count) * BG_W + (r() - 0.5) * 35;
+      const cy = yBase + (r() - 0.5) * 16;
+      const w = 36 + r() * 42;
+      ctx.fillStyle = sky.cloudSh;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 4, w * 0.55, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = sky.cloud;
+      ctx.beginPath();
+      ctx.ellipse(cx - w * 0.2, cy + 1, w * 0.3, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + w * 0.12, cy - 3, w * 0.35, 11, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + w * 0.36, cy + 2, w * 0.22, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawWater(ctx, yStart, topC, botC, tod) {
+    const h = BG_H - yStart;
+    const g = ctx.createLinearGradient(0, yStart, 0, BG_H);
+    g.addColorStop(0, topC);
+    g.addColorStop(1, botC);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, yStart, BG_W, h);
+    ctx.fillStyle = tod === 1 ? 'rgba(255,210,120,0.22)' : (tod === 2 ? 'rgba(180,210,255,0.12)' : 'rgba(255,255,255,0.2)');
+    for (let y = yStart + 2; y < BG_H; y += 4) {
+      const segW = 14 + ((y * 17) % 28);
+      const sx = (y * 37) % (BG_W - segW);
+      ctx.fillRect(sx, y, segW, 1);
+    }
+  }
+
+  function drawPine(ctx, x, y, h, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - h);
+    ctx.lineTo(x - h * 0.35, y - h * 0.45);
+    ctx.lineTo(x + h * 0.35, y - h * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, y - h * 0.72);
+    ctx.lineTo(x - h * 0.44, y - h * 0.1);
+    ctx.lineTo(x + h * 0.44, y - h * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(x - 1.5, y - h * 0.1, 3, h * 0.1 + 2);
+  }
+
+  function drawPalm(ctx, x, y, h, lean, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + lean * 0.5, y - h * 0.5, x + lean, y - h);
+    ctx.stroke();
+    const tx = x + lean, ty = y - h;
+    ctx.lineWidth = 2;
+    [-1.1, -0.6, -0.1, 0.4, 0.9, 1.3].forEach((ang, i) => {
+      const len = 13 + (i % 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.quadraticCurveTo(tx + Math.cos(ang - 1.4) * len * 0.6, ty - 5, tx + Math.sin(ang) * len, ty + 6);
+      ctx.stroke();
+    });
+  }
+
+  function drawLitWindows(ctx, x, y, cols, rows, cw, ch, gapX, gapY, color, seed) {
+    const r = rng(seed);
+    ctx.fillStyle = color;
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        if (r() > 0.35) {
+          ctx.fillRect(x + gx * (cw + gapX), y + gy * (ch + gapY), cw, ch);
+        }
+      }
+    }
+  }
+
+  // === Individual Landmark Painters ===
+  const PAINTERS = {
+    // 1. Mt. Fuji (富士山)
+    fuji(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 58, 101, 5);
+      // Distant foothills
+      ctx.fillStyle = tod === 2 ? '#1e3554' : (tod === 1 ? '#6e455c' : '#6c99b5');
+      ctx.beginPath();
+      ctx.moveTo(0, 142); ctx.lineTo(52, 120); ctx.lineTo(118, 134); ctx.lineTo(256, 130); ctx.lineTo(318, 118); ctx.lineTo(368, 140); ctx.lineTo(368, 152); ctx.lineTo(0, 152); ctx.closePath(); ctx.fill();
+
+      // Main Mt. Fuji silhouette
+      const mtCol = tod === 2 ? '#233b63' : (tod === 1 ? '#5c3c6e' : '#4a7cb5');
+      const mtLit = tod === 2 ? '#2d4b7a' : (tod === 1 ? '#944a6b' : '#6598cf');
+      ctx.fillStyle = mtCol;
+      ctx.beginPath();
+      ctx.moveTo(38, 150);
+      ctx.quadraticCurveTo(132, 112, 162, 56);
+      ctx.lineTo(206, 56);
+      ctx.quadraticCurveTo(238, 112, 332, 150);
+      ctx.closePath();
+      ctx.fill();
+      // Sunlit slope
+      ctx.fillStyle = mtLit;
+      ctx.beginPath();
+      ctx.moveTo(184, 56); ctx.lineTo(206, 56);
+      ctx.quadraticCurveTo(238, 112, 332, 150);
+      ctx.lineTo(200, 150);
+      ctx.closePath();
+      ctx.fill();
+
+      // Snow cap
+      ctx.fillStyle = tod === 2 ? '#c4d8f2' : (tod === 1 ? '#ffd6be' : '#f7fbff');
+      ctx.beginPath();
+      ctx.moveTo(162, 56); ctx.lineTo(206, 56);
+      ctx.lineTo(228, 92); ctx.lineTo(212, 86); ctx.lineTo(200, 99); ctx.lineTo(186, 87); ctx.lineTo(172, 97); ctx.lineTo(156, 85); ctx.lineTo(140, 93);
+      ctx.closePath();
+      ctx.fill();
+
+      // Lake Kawaguchiko reflection
+      drawWater(ctx, 148, tod === 2 ? '#142647' : (tod === 1 ? '#87435c' : '#4c94cc'), tod === 2 ? '#0b162e' : (tod === 1 ? '#45284c' : '#28649c'), tod);
+      // Inverted snow reflection
+      ctx.fillStyle = tod === 2 ? 'rgba(180,205,245,0.22)' : (tod === 1 ? 'rgba(255,205,165,0.32)' : 'rgba(245,252,255,0.34)');
+      ctx.beginPath(); ctx.moveTo(144, 152); ctx.lineTo(224, 152); ctx.lineTo(198, 184); ctx.lineTo(170, 184); ctx.closePath(); ctx.fill();
+
+      // Five-story pagoda (Chureito) on the right
+      const px = 312;
+      ctx.fillStyle = tod === 2 ? '#172336' : '#3a4a3a';
+      ctx.beginPath(); ctx.moveTo(270, 192); ctx.lineTo(318, 162); ctx.lineTo(368, 162); ctx.lineTo(368, 192); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 5; i++) {
+        const y = 158 - i * 13;
+        const w = 36 - i * 4;
+        ctx.fillStyle = tod === 2 ? '#6e2a2a' : '#b83c32';
+        ctx.fillRect(px - w * 0.35, y - 9, w * 0.7, 9);
+        ctx.fillStyle = tod === 2 ? '#232836' : '#2f3542';
+        ctx.beginPath(); ctx.moveTo(px - w * 0.65, y - 8); ctx.lineTo(px + w * 0.65, y - 8); ctx.lineTo(px + w * 0.45, y - 13); ctx.lineTo(px - w * 0.45, y - 13); ctx.closePath(); ctx.fill();
+        if (sky.winOn) {
+          ctx.fillStyle = '#ffd56b';
+          ctx.fillRect(px - 3, y - 6, 6, 4);
+        }
+      }
+      // Spire
+      ctx.fillStyle = '#e0b84e';
+      ctx.fillRect(px - 1, 78, 2, 18);
+
+      // Sakura trees on the left bank
+      ctx.fillStyle = tod === 2 ? '#1d2d3b' : '#4a6b4a';
+      ctx.beginPath(); ctx.moveTo(0, 192); ctx.lineTo(0, 160); ctx.lineTo(66, 174); ctx.lineTo(96, 192); ctx.closePath(); ctx.fill();
+      const trunk = tod === 2 ? '#2d2224' : '#573c32';
+      const blossom = tod === 2 ? '#c47c99' : (tod === 1 ? '#ffa8b8' : '#ffc2d1');
+      const blossom2 = tod === 2 ? '#8f4f6d' : (tod === 1 ? '#e87890' : '#ff99b8');
+      [[24, 166], [56, 172]].forEach(([tx, ty]) => {
+        ctx.fillStyle = trunk;
+        ctx.fillRect(tx - 2, ty - 22, 4, 24);
+        ctx.fillStyle = blossom2;
+        ctx.beginPath(); ctx.arc(tx - 10, ty - 26, 14, 0, Math.PI * 2); ctx.arc(tx + 10, ty - 24, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = blossom;
+        ctx.beginPath(); ctx.arc(tx, ty - 34, 15, 0, Math.PI * 2); ctx.arc(tx - 12, ty - 30, 10, 0, Math.PI * 2); ctx.arc(tx + 12, ty - 29, 9, 0, Math.PI * 2); ctx.fill();
+      });
+    },
+
+    // 2. Mt. Keirin / Guilin (桂林)
+    keirin(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 46, 202, 5);
+      // Karst limestone peaks - 3 depth layers
+      const layers = [
+        { col: tod === 2 ? '#1c334a' : (tod === 1 ? '#7d4a5c' : '#85b3b8'), peaks: [[30, 92, 32], [86, 66, 38], [150, 82, 34], [218, 56, 40], [284, 78, 36], [340, 88, 32]] },
+        { col: tod === 2 ? '#162b3d' : (tod === 1 ? '#5e384e' : '#578a88'), peaks: [[16, 110, 26], [62, 76, 30], [118, 92, 28], [182, 70, 34], [248, 86, 28], [308, 68, 32], [358, 106, 24]] },
+        { col: tod === 2 ? '#11212e' : (tod === 1 ? '#422c3c' : '#35635e'), peaks: [[40, 108, 32], [134, 114, 30], [268, 104, 34], [332, 118, 28]] }
+      ];
+      layers.forEach((ly, li) => {
+        ctx.fillStyle = ly.col;
+        ly.peaks.forEach(([px, py, w]) => {
+          ctx.beginPath();
+          ctx.moveTo(px - w, 158);
+          ctx.quadraticCurveTo(px - w * 0.6, py + 12, px, py);
+          ctx.quadraticCurveTo(px + w * 0.6, py + 12, px + w, 158);
+          ctx.closePath();
+          ctx.fill();
+        });
+        if (li < 2) {
+          // Mist ribbon
+          ctx.fillStyle = sky.haze;
+          ctx.fillRect(0, 126 + li * 10, BG_W, 12);
+        }
+      });
+
+      // Li River
+      drawWater(ctx, 146, tod === 2 ? '#12293b' : (tod === 1 ? '#995858' : '#4a9ea1'), tod === 2 ? '#0b1824' : (tod === 1 ? '#4a3145' : '#266169'), tod);
+
+      // Traditional bamboo raft with red lantern
+      const bx = 112, by = 172;
+      ctx.fillStyle = '#4a3423';
+      ctx.fillRect(bx - 22, by, 44, 4);
+      ctx.fillRect(bx - 16, by - 2, 32, 2);
+      ctx.fillStyle = '#1c242b';
+      ctx.fillRect(bx + 6, by - 14, 4, 12);
+      ctx.beginPath(); ctx.moveTo(bx + 2, by - 14); ctx.lineTo(bx + 14, by - 14); ctx.lineTo(bx + 8, by - 19); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#332820'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(bx + 10, by - 10); ctx.lineTo(bx + 24, by + 4); ctx.stroke();
+      // Glowing lantern
+      ctx.fillStyle = tod === 0 ? '#d9453a' : '#ffdf78';
+      ctx.beginPath(); ctx.arc(bx - 18, by - 10, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2b201a'; ctx.beginPath(); ctx.moveTo(bx - 18, by); ctx.lineTo(bx - 18, by - 13); ctx.stroke();
+
+      // Bamboo stalks in foreground sides
+      const bam = tod === 2 ? '#102420' : '#265442';
+      ctx.strokeStyle = bam; ctx.lineWidth = 3;
+      [14, 24, 344, 354].forEach((x, idx) => {
+        ctx.beginPath(); ctx.moveTo(x, 192); ctx.lineTo(x + (idx < 2 ? 6 : -6), 120 - (idx % 2) * 20); ctx.stroke();
+      });
+    },
+
+    // 3. Emerald Temple (エメラルド寺院 / Bangkok)
+    emerald(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 52, 303, 4);
+      // Courtyard ground
+      ctx.fillStyle = tod === 2 ? '#292233' : (tod === 1 ? '#7d5044' : '#d4c39c');
+      ctx.fillRect(0, 152, BG_W, 40);
+      // Checkered courtyard perspective
+      ctx.fillStyle = tod === 2 ? 'rgba(0,0,0,0.22)' : 'rgba(130,90,45,0.16)';
+      for (let i = -4; i < 12; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 42, 152); ctx.lineTo(i * 42 + 16, 152);
+        ctx.lineTo(i * 58 - 60, 192); ctx.lineTo(i * 58 - 90, 192);
+        ctx.closePath(); ctx.fill();
+      }
+
+      // Golden Chedi (stupa) center-left & spires
+      const gold = tod === 2 ? '#cfa23a' : (tod === 1 ? '#f5b847' : '#f2c94c');
+      const goldDk = tod === 2 ? '#8c6920' : '#b8861e';
+      const drawChedi = (cx, h) => {
+        ctx.fillStyle = goldDk;
+        ctx.fillRect(cx - 22, 152 - 14, 44, 14);
+        ctx.fillStyle = gold;
+        ctx.beginPath();
+        ctx.moveTo(cx - 20, 152 - 14);
+        ctx.quadraticCurveTo(cx - 14, 152 - h * 0.45, cx - 5, 152 - h * 0.6);
+        ctx.lineTo(cx, 152 - h);
+        ctx.lineTo(cx + 5, 152 - h * 0.6);
+        ctx.quadraticCurveTo(cx + 14, 152 - h * 0.45, cx + 20, 152 - 14);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,250,200,0.4)';
+        ctx.beginPath(); ctx.moveTo(cx, 152 - h); ctx.lineTo(cx + 3, 152 - h * 0.5); ctx.lineTo(cx + 12, 152 - 14); ctx.lineTo(cx + 2, 152 - 14); ctx.closePath(); ctx.fill();
+      };
+      drawChedi(86, 108);
+      drawChedi(286, 86);
+
+      // Central Grand Thai Temple (multi-tiered red/emerald/gold roofs)
+      const cx = 184;
+      ctx.fillStyle = tod === 2 ? '#c4b89d' : '#f0e8d5';
+      ctx.fillRect(cx - 56, 114, 112, 38);
+      // Pillars
+      ctx.fillStyle = goldDk;
+      for (let px = cx - 48; px <= cx + 48; px += 16) ctx.fillRect(px - 2, 116, 4, 36);
+      // Glowing interior doorway
+      ctx.fillStyle = sky.winOn ? '#ffda6b' : '#4a2c18';
+      ctx.fillRect(cx - 12, 128, 24, 24);
+      // Tiered roofs
+      const tiers = [{ w: 132, y: 114, h: 18 }, { w: 100, y: 98, h: 18 }, { w: 68, y: 82, h: 18 }];
+      tiers.forEach((tr) => {
+        ctx.fillStyle = tod === 2 ? '#1f5e42' : '#268a5c';
+        ctx.beginPath();
+        ctx.moveTo(cx - tr.w / 2, tr.y);
+        ctx.lineTo(cx - tr.w / 2 + 18, tr.y - tr.h);
+        ctx.lineTo(cx + tr.w / 2 - 18, tr.y - tr.h);
+        ctx.lineTo(cx + tr.w / 2, tr.y);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = gold; ctx.lineWidth = 2; ctx.stroke();
+        // Curved finials (chofah)
+        ctx.beginPath(); ctx.moveTo(cx - tr.w / 2, tr.y); ctx.lineTo(cx - tr.w / 2 - 6, tr.y - 8); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + tr.w / 2, tr.y); ctx.lineTo(cx + tr.w / 2 + 6, tr.y - 8); ctx.stroke();
+      });
+      // Center golden spire
+      ctx.fillStyle = gold;
+      ctx.beginPath(); ctx.moveTo(cx - 6, 64); ctx.lineTo(cx, 38); ctx.lineTo(cx + 6, 64); ctx.closePath(); ctx.fill();
+
+      // Palms on edges
+      const pc = tod === 2 ? '#13241d' : '#2b5e36';
+      drawPalm(ctx, 26, 154, 48, 8, pc);
+      drawPalm(ctx, 344, 154, 52, -9, pc);
+    },
+
+    // 4. Angkor Wat (アンコールワット)
+    angkor(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 50, 404, 5);
+      // Jungle treeline
+      ctx.fillStyle = tod === 2 ? '#13241a' : (tod === 1 ? '#363b2a' : '#2e5e36');
+      ctx.fillRect(0, 118, BG_W, 38);
+      for (let x = 0; x < BG_W; x += 22) {
+        ctx.beginPath(); ctx.arc(x + 10, 118 + (x % 3) * 4, 18, 0, Math.PI * 2); ctx.fill();
+      }
+      // Stone temple silhouette (5 lotus towers)
+      const st = tod === 2 ? '#3e424a' : (tod === 1 ? '#806354' : '#9c8f78');
+      const stDk = tod === 2 ? '#262930' : (tod === 1 ? '#574038' : '#736857');
+      const stHi = tod === 2 ? '#59606e' : (tod === 1 ? '#b88362' : '#c2b59c');
+      // Base gallery
+      ctx.fillStyle = st;
+      ctx.fillRect(58, 118, 252, 26);
+      ctx.fillStyle = stDk;
+      ctx.fillRect(58, 134, 252, 10);
+      // Gallery arches
+      ctx.fillStyle = tod === 2 ? '#181c24' : '#3a342c';
+      for (let x = 70; x < 300; x += 14) ctx.fillRect(x, 126, 7, 16);
+
+      // 5 iconic prang towers
+      const drawPrang = (cx, bw, h) => {
+        for (let i = 0; i < 6; i++) {
+          const t = i / 6;
+          const w = bw * (1 - t * 0.65);
+          const y = 118 - t * h;
+          ctx.fillStyle = i % 2 === 0 ? st : stHi;
+          ctx.fillRect(cx - w / 2, y - h / 6, w, h / 6 + 1);
+          ctx.fillStyle = stDk;
+          ctx.fillRect(cx - w / 2 - 2, y - 2, w + 4, 2);
+        }
+        ctx.fillStyle = stHi;
+        ctx.beginPath(); ctx.moveTo(cx - 5, 118 - h); ctx.lineTo(cx, 118 - h - 12); ctx.lineTo(cx + 5, 118 - h); ctx.closePath(); ctx.fill();
+      };
+      drawPrang(88, 28, 38);
+      drawPrang(132, 34, 56);
+      drawPrang(184, 42, 76);
+      drawPrang(236, 34, 56);
+      drawPrang(280, 28, 38);
+
+      // Lotus reflection pond
+      drawWater(ctx, 144, tod === 2 ? '#172536' : (tod === 1 ? '#874c52' : '#4f8594'), tod === 2 ? '#0e1721' : (tod === 1 ? '#452b3b' : '#2e5866'), tod);
+      // Reflected central tower
+      ctx.fillStyle = tod === 2 ? 'rgba(90,100,120,0.22)' : 'rgba(180,150,120,0.22)';
+      ctx.beginPath(); ctx.moveTo(164, 146); ctx.lineTo(204, 146); ctx.lineTo(188, 186); ctx.lineTo(180, 186); ctx.closePath(); ctx.fill();
+      // Causeway
+      ctx.fillStyle = st;
+      ctx.fillRect(166, 144, 36, 48);
+      ctx.fillStyle = stDk;
+      ctx.fillRect(164, 144, 3, 48); ctx.fillRect(201, 144, 3, 48);
+      // Lily pads
+      ctx.fillStyle = tod === 2 ? '#1c3b2e' : '#3a7a4f';
+      [[42, 168], [86, 176], [284, 166], [326, 178]].forEach(([x, y]) => {
+        ctx.beginPath(); ctx.ellipse(x, y, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+      });
+    },
+
+    // 5. Ayers Rock / Uluru (エアーズロック)
+    ayers(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 505, 4);
+      // Vast Australian outback red desert
+      const desertTop = tod === 2 ? '#4a2a26' : (tod === 1 ? '#b0512a' : '#cf783e');
+      const desertBot = tod === 2 ? '#2b1918' : (tod === 1 ? '#6e2d1e' : '#9e4c24');
+      const g = ctx.createLinearGradient(0, 134, 0, BG_H);
+      g.addColorStop(0, desertTop); g.addColorStop(1, desertBot);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 134, BG_W, 58);
+
+      // Iconic Uluru monolith
+      const rockMain = tod === 2 ? '#592e2e' : (tod === 1 ? '#d94826' : '#ba5232');
+      const rockSh = tod === 2 ? '#361c21' : (tod === 1 ? '#8c281c' : '#85341f');
+      const rockHi = tod === 2 ? '#733e3e' : (tod === 1 ? '#ff7f3b' : '#e07a52');
+      ctx.fillStyle = rockMain;
+      ctx.beginPath();
+      ctx.moveTo(42, 140);
+      ctx.quadraticCurveTo(56, 86, 98, 76);
+      ctx.lineTo(262, 74);
+      ctx.quadraticCurveTo(308, 80, 328, 140);
+      ctx.closePath();
+      ctx.fill();
+      // Lit face
+      ctx.fillStyle = rockHi;
+      ctx.beginPath();
+      ctx.moveTo(68, 136);
+      ctx.quadraticCurveTo(84, 88, 118, 76);
+      ctx.lineTo(246, 74);
+      ctx.lineTo(212, 140);
+      ctx.closePath();
+      ctx.fill();
+      // Vertical erosion striations
+      ctx.fillStyle = rockSh;
+      for (let x = 86; x < 300; x += 22) {
+        ctx.beginPath();
+        ctx.moveTo(x, 80 + (x % 3) * 4); ctx.lineTo(x + 6, 84); ctx.lineTo(x + 12, 140); ctx.lineTo(x + 2, 140);
+        ctx.closePath(); ctx.fill();
+      }
+      // Desert bushes / eucalyptus silhouettes
+      const bush = tod === 2 ? '#1e241b' : '#4a572c';
+      [[24, 158, 18], [52, 168, 12], [312, 164, 16], [344, 156, 20], [184, 174, 10]].forEach(([x, y, r]) => {
+        ctx.fillStyle = bush;
+        ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+      });
+    },
+
+    // 6. Taj Mahal (タージ・マハル)
+    taj(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 48, 606, 5);
+      // Marble colors
+      const mb = tod === 2 ? '#9caac4' : (tod === 1 ? '#f2c2b8' : '#f7f4ed');
+      const mbSh = tod === 2 ? '#667594' : (tod === 1 ? '#bf8088' : '#cfc7b8');
+      const mbHi = tod === 2 ? '#cfdcf0' : (tod === 1 ? '#ffe4cf' : '#ffffff');
+
+      // Garden horizon
+      ctx.fillStyle = tod === 2 ? '#1a3326' : '#3a6e42';
+      ctx.fillRect(0, 144, BG_W, 48);
+
+      // Four minarets
+      [78, 108, 260, 290].forEach((mx, i) => {
+        const w = (i === 0 || i === 3) ? 8 : 6;
+        const h = (i === 0 || i === 3) ? 72 : 56;
+        ctx.fillStyle = mb;
+        ctx.fillRect(mx - w / 2, 144 - h, w, h);
+        ctx.fillStyle = mbSh;
+        ctx.fillRect(mx, 144 - h, w / 2, h);
+        ctx.fillStyle = mbHi;
+        ctx.fillRect(mx - w / 2 - 2, 144 - h * 0.65, w + 4, 3);
+        ctx.fillRect(mx - w / 2 - 2, 144 - h * 0.35, w + 4, 3);
+        ctx.beginPath(); ctx.arc(mx, 144 - h - 2, w * 0.65, Math.PI, 0); ctx.fill();
+      });
+
+      // Plinth
+      ctx.fillStyle = mbSh;
+      ctx.fillRect(114, 134, 140, 12);
+      // Main building
+      ctx.fillStyle = mb;
+      ctx.fillRect(126, 92, 116, 42);
+      ctx.fillStyle = mbSh;
+      ctx.fillRect(210, 92, 32, 42);
+      // Side domes
+      [148, 220].forEach(dx => {
+        ctx.fillStyle = mb;
+        ctx.beginPath(); ctx.arc(dx, 90, 12, Math.PI, 0); ctx.fill();
+        ctx.fillRect(dx - 1, 72, 2, 8);
+      });
+      // Grand onion dome
+      ctx.fillStyle = mb;
+      ctx.beginPath();
+      ctx.moveTo(156, 92);
+      ctx.bezierCurveTo(150, 56, 174, 42, 184, 38);
+      ctx.bezierCurveTo(194, 42, 218, 56, 212, 92);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = mbHi;
+      ctx.beginPath();
+      ctx.moveTo(164, 90);
+      ctx.bezierCurveTo(160, 62, 176, 48, 184, 40);
+      ctx.lineTo(184, 90);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e0b84e'; ctx.fillRect(183, 26, 2, 14);
+      // Central Iwan Arch
+      ctx.fillStyle = tod === 2 ? '#2c3952' : '#574e47';
+      ctx.beginPath();
+      ctx.moveTo(168, 134); ctx.lineTo(168, 112); ctx.quadraticCurveTo(184, 94, 200, 112); ctx.lineTo(200, 134); ctx.closePath(); ctx.fill();
+      // Small side arches
+      [138, 230].forEach(ax => {
+        ctx.fillRect(ax - 5, 102, 10, 12);
+        ctx.fillRect(ax - 5, 120, 10, 14);
+      });
+
+      // Reflecting pool
+      drawWater(ctx, 146, tod === 2 ? '#1e3554' : (tod === 1 ? '#b86c7a' : '#59a6c7'), tod === 2 ? '#101d33' : (tod === 1 ? '#5e3c5c' : '#2d7094'), tod);
+      ctx.fillStyle = mb;
+      ctx.fillRect(0, 146, 148, 46);
+      ctx.fillRect(220, 146, 148, 46);
+      // Cypress trees lining walkway
+      for (let i = 0; i < 4; i++) {
+        const y = 152 + i * 10;
+        ctx.fillStyle = tod === 2 ? '#14291e' : '#265432';
+        ctx.beginPath(); ctx.ellipse(134 - i * 10, y, 5, 12, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(234 + i * 10, y, 5, 12, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      // Subtle dome reflection
+      ctx.fillStyle = tod === 2 ? 'rgba(180,205,240,0.22)' : 'rgba(255,250,240,0.3)';
+      ctx.beginPath(); ctx.ellipse(184, 168, 20, 16, 0, 0, Math.PI * 2); ctx.fill();
+    },
+
+    // 7. Leningrad (レニングラード / St. Petersburg)
+    leningrad(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 707, 5);
+      // Snow ground & Neva river
+      drawWater(ctx, 148, tod === 2 ? '#132942' : (tod === 1 ? '#6e4c6b' : '#467ba3'), tod === 2 ? '#0b1829' : (tod === 1 ? '#362b4a' : '#2a4d6e'), tod);
+      ctx.fillStyle = tod === 2 ? '#a2b7cf' : (tod === 1 ? '#e3c0c8' : '#f2f7fc');
+      ctx.fillRect(0, 134, BG_W, 18);
+
+      // Cathedral (Church of the Savior on Spilled Blood / St. Basil inspired)
+      const cx = 184;
+      ctx.fillStyle = tod === 2 ? '#612b34' : '#a83c3c';
+      ctx.fillRect(cx - 58, 96, 116, 40);
+      ctx.fillStyle = '#e8dfd5';
+      ctx.fillRect(cx - 60, 116, 120, 4);
+      ctx.fillRect(cx - 60, 96, 120, 4);
+      // Glowing windows
+      if (sky.winOn) drawLitWindows(ctx, cx - 48, 104, 7, 2, 6, 8, 9, 10, '#ffd978', 711);
+      else drawLitWindows(ctx, cx - 48, 104, 7, 2, 6, 8, 9, 10, '#2e3a4a', 711);
+
+      // Colorful Onion Domes
+      const domes = [
+        { x: cx - 44, y: 92, r: 12, c1: '#2e86c1', c2: '#f4d03f' },
+        { x: cx - 22, y: 78, r: 14, c1: '#27ae60', c2: '#f1c40f' },
+        { x: cx,      y: 58, r: 18, c1: '#e67e22', c2: '#ffffff' },
+        { x: cx + 22, y: 78, r: 14, c1: '#8e44ad', c2: '#f1c40f' },
+        { x: cx + 44, y: 92, r: 12, c1: '#c0392b', c2: '#f7dc6f' }
+      ];
+      domes.forEach(d => {
+        ctx.fillStyle = '#ebe4dc';
+        ctx.fillRect(d.x - d.r * 0.55, d.y, d.r * 1.1, 18);
+        ctx.fillStyle = d.c1;
+        ctx.beginPath();
+        ctx.moveTo(d.x - d.r * 0.65, d.y + 4);
+        ctx.bezierCurveTo(d.x - d.r * 1.25, d.y - d.r * 0.8, d.x - 4, d.y - d.r * 1.2, d.x, d.y - d.r * 1.7);
+        ctx.bezierCurveTo(d.x + 4, d.y - d.r * 1.2, d.x + d.r * 1.25, d.y - d.r * 0.8, d.x + d.r * 0.65, d.y + 4);
+        ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = d.c2; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(d.x - d.r * 0.35, d.y + 2); ctx.quadraticCurveTo(d.x - d.r * 0.6, d.y - d.r * 0.8, d.x, d.y - d.r * 1.6); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(d.x + d.r * 0.35, d.y + 2); ctx.quadraticCurveTo(d.x + d.r * 0.6, d.y - d.r * 0.8, d.x, d.y - d.r * 1.6); ctx.stroke();
+        ctx.fillStyle = '#f2c94c'; ctx.fillRect(d.x - 1, d.y - d.r * 1.7 - 9, 2, 10);
+      });
+
+      // Snow-covered pines & bridge lights
+      const pc = tod === 2 ? '#1c333d' : '#2f5750';
+      drawPine(ctx, 28, 138, 42, pc);
+      drawPine(ctx, 56, 138, 32, pc);
+      drawPine(ctx, 312, 138, 34, pc);
+      drawPine(ctx, 340, 138, 44, pc);
+      // Embankment streetlamps
+      for (let lx = 24; lx < BG_W; lx += 56) {
+        ctx.fillStyle = '#202833'; ctx.fillRect(lx, 132, 2, 16);
+        ctx.fillStyle = sky.winOn ? '#ffe184' : '#e6eef5';
+        ctx.beginPath(); ctx.arc(lx + 1, 132, 3, 0, Math.PI * 2); ctx.fill();
+      }
+    },
+
+    // 8. Paris (パリ)
+    paris(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 50, 808, 5);
+      // Haussmann city skyline
+      const bCol = tod === 2 ? '#1d2740' : (tod === 1 ? '#6e4959' : '#8596a8');
+      [[0, 118, 56, 36], [56, 108, 48, 46], [104, 122, 42, 32], [224, 116, 48, 38], [272, 106, 52, 48], [324, 120, 44, 34]].forEach(([x, y, w, h], i) => {
+        ctx.fillStyle = bCol;
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = tod === 2 ? '#111829' : '#4a5568';
+        ctx.fillRect(x - 1, y - 4, w + 2, 5);
+        if (sky.winOn) drawLitWindows(ctx, x + 5, y + 6, Math.floor((w - 8) / 8), Math.floor((h - 10) / 9), 4, 5, 4, 4, '#ffd978', 800 + i);
+      });
+
+      // Iconic Eiffel Tower center!
+      const ex = 184;
+      const iron = tod === 2 ? '#d4a64e' : (tod === 1 ? '#593b3e' : '#5e554e');
+      const ironHi = tod === 2 ? '#ffe082' : (tod === 1 ? '#99584f' : '#8c7d70');
+      ctx.strokeStyle = iron; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ex - 48, 152); ctx.quadraticCurveTo(ex - 16, 104, ex - 6, 20);
+      ctx.moveTo(ex + 48, 152); ctx.quadraticCurveTo(ex + 16, 104, ex + 6, 20);
+      ctx.stroke();
+      ctx.fillStyle = iron;
+      // Arches & decks
+      ctx.fillRect(ex - 36, 112, 72, 5);
+      ctx.fillRect(ex - 22, 76, 44, 4);
+      ctx.fillRect(ex - 8, 22, 16, 6);
+      ctx.fillRect(ex - 2, 12, 4, 14);
+      // Center cross-hatching truss
+      ctx.strokeStyle = ironHi; ctx.lineWidth = 1.2;
+      for (let y = 28; y < 148; y += 12) {
+        const w = 6 + ((y - 20) / 132) * 38;
+        ctx.beginPath();
+        ctx.moveTo(ex - w, y); ctx.lineTo(ex + w, y + 10);
+        ctx.moveTo(ex + w, y); ctx.lineTo(ex - w, y + 10);
+        ctx.stroke();
+      }
+      // Base arch opening
+      ctx.fillStyle = sky.bot;
+      ctx.beginPath(); ctx.arc(ex, 152, 22, Math.PI, 0); ctx.fill();
+      if (tod === 2) {
+        // Golden tower sparkle lights
+        ctx.fillStyle = '#fff5b8';
+        for (let i = 0; i < 24; i++) {
+          const t = i / 23;
+          const ly = 24 + t * 124;
+          const lw = 5 + t * 36;
+          ctx.fillRect(ex + Math.sin(i * 2.1) * lw * 0.7, ly, 2, 2);
+        }
+      }
+
+      // Seine river
+      drawWater(ctx, 152, tod === 2 ? '#152542' : (tod === 1 ? '#8c5064' : '#4a85b0'), tod === 2 ? '#0b1426' : (tod === 1 ? '#452b47' : '#28567d'), tod);
+      // Glowing reflection of tower
+      for (let ry = 154; ry < 190; ry += 3) {
+        const t = (ry - 154) / 36;
+        const rw = (1 - t * 0.65) * 34;
+        const wob = Math.sin(ry * 0.7) * 3;
+        ctx.fillStyle = tod === 2
+          ? `rgba(255,216,110,${(0.30 * (1 - t * 0.7)).toFixed(2)})`
+          : `rgba(160,130,115,${(0.18 * (1 - t * 0.7)).toFixed(2)})`;
+        ctx.fillRect(ex - rw / 2 + wob, ry, rw, 1.8);
+      }
+      // Boulevard trees on edges
+      const tc = tod === 2 ? '#182b24' : '#356640';
+      [[18, 148], [40, 150], [328, 150], [350, 148]].forEach(([tx, ty]) => {
+        ctx.fillStyle = tc; ctx.beginPath(); ctx.arc(tx, ty - 10, 14, 0, Math.PI * 2); ctx.fill();
+      });
+    },
+
+    // 9. London (ロンドン)
+    london(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 909, 6);
+      // Big Ben (Elizabeth Tower) left-center
+      const bx = 92;
+      const st = tod === 2 ? '#4d463e' : (tod === 1 ? '#996b54' : '#c2ab86');
+      const stDk = tod === 2 ? '#2e2924' : '#735a42';
+      ctx.fillStyle = st;
+      ctx.fillRect(bx - 16, 52, 32, 102);
+      ctx.fillStyle = stDk;
+      for (let x = bx - 14; x <= bx + 12; x += 6) ctx.fillRect(x, 68, 2, 86);
+      // Clock face (glowing!)
+      ctx.fillStyle = '#2b241d'; ctx.fillRect(bx - 17, 50, 34, 28);
+      ctx.fillStyle = tod === 0 ? '#fcfaf0' : '#ffef9c';
+      ctx.beginPath(); ctx.arc(bx, 64, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1f1b17'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(bx, 64); ctx.lineTo(bx, 57); ctx.moveTo(bx, 64); ctx.lineTo(bx + 5, 66); ctx.stroke();
+      // Spire roof
+      ctx.fillStyle = tod === 2 ? '#243138' : '#3a4f59';
+      ctx.beginPath(); ctx.moveTo(bx - 18, 50); ctx.lineTo(bx, 18); ctx.lineTo(bx + 18, 50); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e0b84e'; ctx.fillRect(bx - 1, 12, 2, 8);
+
+      // Houses of Parliament wing
+      ctx.fillStyle = st; ctx.fillRect(108, 118, 86, 36);
+      if (sky.winOn) drawLitWindows(ctx, 114, 124, 9, 2, 5, 6, 4, 6, '#ffd978', 901);
+
+      // Tower Bridge right side
+      const tb1 = 228, tb2 = 312;
+      ctx.fillStyle = tod === 2 ? '#455163' : '#73859c';
+      ctx.fillRect(196, 134, 172, 6); // deck
+      ctx.fillRect(tb1, 86, 84, 5); // upper walkway
+      [tb1, tb2].forEach(tx => {
+        ctx.fillStyle = tod === 2 ? '#595048' : '#b8a894';
+        ctx.fillRect(tx - 12, 76, 24, 78);
+        ctx.fillStyle = tod === 2 ? '#2a3747' : '#40566e';
+        ctx.beginPath(); ctx.moveTo(tx - 14, 76); ctx.lineTo(tx, 52); ctx.lineTo(tx + 14, 76); ctx.closePath(); ctx.fill();
+        if (sky.winOn) drawLitWindows(ctx, tx - 7, 84, 2, 3, 5, 6, 4, 5, '#ffe082', tx);
+      });
+      // Suspension cables
+      ctx.strokeStyle = '#3a5670'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(196, 134); ctx.quadraticCurveTo(212, 112, tb1, 86);
+      ctx.moveTo(tb2, 86); ctx.quadraticCurveTo(334, 112, 368, 134);
+      ctx.stroke();
+
+      // River Thames
+      drawWater(ctx, 152, tod === 2 ? '#142336' : (tod === 1 ? '#704b5e' : '#4a708c'), tod === 2 ? '#0a121f' : (tod === 1 ? '#36263d' : '#29445c'), tod);
+
+      // Iconic Red Double-Decker Bus silhouette
+      ctx.fillStyle = tod === 2 ? '#8c2222' : '#d9322c';
+      ctx.fillRect(114, 134, 34, 16);
+      ctx.fillStyle = sky.winOn ? '#ffe89c' : '#cde4f5';
+      ctx.fillRect(117, 136, 28, 4);
+      ctx.fillRect(117, 142, 22, 4);
+      ctx.fillStyle = '#1d1f24';
+      ctx.beginPath(); ctx.arc(121, 150, 3, 0, Math.PI * 2); ctx.arc(141, 150, 3, 0, Math.PI * 2); ctx.fill();
+    },
+
+    // 10. Barcelona (バルセロナ / Sagrada Familia)
+    barcelona(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 46, 1010, 5);
+      // Warm Mediterranean plaza ground
+      ctx.fillStyle = tod === 2 ? '#362b2c' : (tod === 1 ? '#995e42' : '#d9be94');
+      ctx.fillRect(0, 152, BG_W, 40);
+
+      // Sagrada Familia iconic organic spires
+      const cx = 184;
+      const st = tod === 2 ? '#594a42' : (tod === 1 ? '#cf885b' : '#c9ab85');
+      const stHi = tod === 2 ? '#806a5c' : (tod === 1 ? '#f5b878' : '#e6cfb0');
+      const stDk = tod === 2 ? '#362c28' : (tod === 1 ? '#8c5338' : '#967c5c');
+      // Main nave body
+      ctx.fillStyle = st;
+      ctx.fillRect(cx - 64, 106, 128, 46);
+      ctx.fillStyle = stDk;
+      ctx.fillRect(cx - 64, 136, 128, 16);
+      // Rose window
+      ctx.fillStyle = sky.winOn ? '#ff9d4a' : '#4a7ec4';
+      ctx.beginPath(); ctx.arc(cx, 118, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = stHi; ctx.lineWidth = 1.5; ctx.stroke();
+
+      // 8 sculpted spires
+      const spires = [
+        [-54, 72, 12], [-38, 52, 13], [-22, 62, 12],
+        [0, 26, 18],
+        [22, 62, 12], [38, 52, 13], [54, 72, 12]
+      ];
+      spires.forEach(([ox, topY, w], i) => {
+        const sx = cx + ox;
+        ctx.fillStyle = i % 2 === 0 ? st : stHi;
+        ctx.beginPath();
+        ctx.moveTo(sx - w / 2, 110);
+        ctx.quadraticCurveTo(sx - w * 0.45, topY + 20, sx, topY);
+        ctx.quadraticCurveTo(sx + w * 0.45, topY + 20, sx + w / 2, 110);
+        ctx.closePath(); ctx.fill();
+        // Horizontal louvers
+        ctx.fillStyle = stDk;
+        for (let y = topY + 14; y < 108; y += 8) ctx.fillRect(sx - 3, y, 6, 2);
+        // Colorful mosaic finial
+        const finials = ['#f2c94c', '#e05a47', '#4ea8de', '#5ec285'];
+        ctx.fillStyle = finials[i % finials.length];
+        ctx.beginPath(); ctx.arc(sx, topY - 2, 3, 0, Math.PI * 2); ctx.fill();
+      });
+
+      // Colorful Gaudi Park Güell style bench accents in foreground sides
+      const tileColors = ['#f2c94c', '#3b9eff', '#e05a47', '#4bc985'];
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = tileColors[i % 4];
+        ctx.fillRect(i * 12, 152, 10, 6);
+        ctx.fillRect(272 + i * 12, 152, 10, 6);
+      }
+      drawPalm(ctx, 32, 154, 52, 10, tod === 2 ? '#182b24' : '#2e663e');
+      drawPalm(ctx, 338, 154, 56, -12, tod === 2 ? '#182b24' : '#2e663e');
+    },
+
+    // 11. Athens (アテネ / Parthenon)
+    athens(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 1111, 4);
+      // Distant Aegean Sea band
+      ctx.fillStyle = tod === 2 ? '#13284a' : (tod === 1 ? '#874c6b' : '#2b82bd');
+      ctx.fillRect(0, 140, BG_W, 52);
+      // Acropolis rocky hill
+      ctx.fillStyle = tod === 2 ? '#363945' : (tod === 1 ? '#7d574a' : '#b8a282');
+      ctx.beginPath();
+      ctx.moveTo(0, 168); ctx.lineTo(48, 134); ctx.lineTo(86, 128); ctx.lineTo(286, 128); ctx.lineTo(324, 138); ctx.lineTo(368, 162); ctx.lineTo(368, 192); ctx.lineTo(0, 192); ctx.closePath(); ctx.fill();
+
+      // Parthenon Temple
+      const mb = tod === 2 ? '#8f99ab' : (tod === 1 ? '#ebbaa2' : '#f2ede0');
+      const mbSh = tod === 2 ? '#596373' : (tod === 1 ? '#b07b6b' : '#bfb6a4');
+      // Steps
+      ctx.fillStyle = mbSh; ctx.fillRect(98, 118, 172, 12);
+      ctx.fillStyle = mb; ctx.fillRect(102, 114, 164, 5);
+      // Dark interior cella
+      ctx.fillStyle = tod === 2 ? '#1b202e' : '#574e42';
+      ctx.fillRect(116, 74, 136, 40);
+      // 8 Doric Columns
+      for (let i = 0; i < 8; i++) {
+        const cx = 112 + i * 20;
+        ctx.fillStyle = mb;
+        ctx.fillRect(cx - 4, 72, 8, 42);
+        ctx.fillStyle = mbSh;
+        ctx.fillRect(cx + 1, 72, 3, 42);
+      }
+      // Architrave & iconic triangular pediment (ruined touch)
+      ctx.fillStyle = mb;
+      ctx.fillRect(102, 64, 164, 10);
+      ctx.fillStyle = mbSh;
+      ctx.fillRect(102, 68, 164, 3);
+      ctx.fillStyle = mb;
+      ctx.beginPath();
+      ctx.moveTo(98, 64); ctx.lineTo(184, 38); ctx.lineTo(270, 64); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = mbSh;
+      ctx.beginPath();
+      ctx.moveTo(116, 61); ctx.lineTo(184, 44); ctx.lineTo(252, 61); ctx.closePath(); ctx.fill();
+
+      // Olive trees
+      const oc = tod === 2 ? '#1b2e26' : '#4a6b48';
+      [[34, 158], [64, 152], [312, 156], [344, 166]].forEach(([x, y]) => {
+        ctx.fillStyle = '#4f3d2e'; ctx.fillRect(x - 1.5, y - 12, 3, 14);
+        ctx.fillStyle = oc; ctx.beginPath(); ctx.ellipse(x, y - 16, 13, 8, 0, 0, Math.PI * 2); ctx.fill();
+      });
+    },
+
+    // 12. Egypt (エジプト / Giza Pyramids & Sphinx)
+    egypt(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 1212, 3);
+      // Dunes background
+      const d1 = tod === 2 ? '#4d3e2d' : (tod === 1 ? '#b86835' : '#e0b86e');
+      const d2 = tod === 2 ? '#362a1d' : (tod === 1 ? '#8c4524' : '#c9984c');
+      ctx.fillStyle = d1; ctx.fillRect(0, 140, BG_W, 52);
+
+      // Three Great Pyramids of Giza
+      const pyr = (cx, baseW, h) => {
+        const lit = tod === 2 ? '#78664e' : (tod === 1 ? '#f59f47' : '#ebd08a');
+        const sh = tod === 2 ? '#3b3024' : (tod === 1 ? '#994726' : '#ab8246');
+        ctx.fillStyle = lit;
+        ctx.beginPath(); ctx.moveTo(cx - baseW / 2, 142); ctx.lineTo(cx, 142 - h); ctx.lineTo(cx + baseW * 0.14, 142); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = sh;
+        ctx.beginPath(); ctx.moveTo(cx + baseW * 0.14, 142); ctx.lineTo(cx, 142 - h); ctx.lineTo(cx + baseW / 2, 142); ctx.closePath(); ctx.fill();
+      };
+      pyr(282, 86, 56);
+      pyr(198, 126, 88);
+      pyr(96, 144, 102);
+
+      // Foreground dune ridge
+      ctx.fillStyle = d2;
+      ctx.beginPath();
+      ctx.moveTo(0, 160); ctx.quadraticCurveTo(92, 144, 184, 158); ctx.quadraticCurveTo(286, 146, 368, 162); ctx.lineTo(368, 192); ctx.lineTo(0, 192); ctx.closePath(); ctx.fill();
+
+      // Great Sphinx silhouette right foreground
+      const sp = tod === 2 ? '#4d3c2b' : (tod === 1 ? '#9c5128' : '#b88e4d');
+      ctx.fillStyle = sp;
+      ctx.fillRect(236, 142, 62, 18); // body
+      ctx.fillRect(220, 154, 24, 6); // front paws
+      ctx.beginPath(); ctx.arc(240, 134, 12, 0, Math.PI * 2); ctx.fill(); // head/nemes
+      ctx.fillRect(230, 134, 22, 12);
+
+      // Palm trees & tiny camel caravan silhouette
+      drawPalm(ctx, 26, 174, 44, 8, tod === 2 ? '#1a241b' : '#3d5c32');
+      drawPalm(ctx, 48, 178, 36, -6, tod === 2 ? '#1a241b' : '#3d5c32');
+      ctx.fillStyle = tod === 2 ? '#1d1610' : '#4a2f1a';
+      [112, 134, 154].forEach(cx => {
+        ctx.fillRect(cx - 5, 164, 10, 5);
+        ctx.fillRect(cx - 4, 169, 2, 6); ctx.fillRect(cx + 2, 169, 2, 6);
+        ctx.fillRect(cx + 4, 159, 2, 6);
+        ctx.beginPath(); ctx.arc(cx, 163, 3, Math.PI, 0); ctx.fill();
+      });
+    },
+
+    // 13. Kenya / Kilimanjaro (ケニア)
+    kenya(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 48, 1313, 4);
+      // Iconic flat-topped Mt. Kilimanjaro
+      const mt = tod === 2 ? '#29324a' : (tod === 1 ? '#703d4c' : '#5e7da1');
+      ctx.fillStyle = mt;
+      ctx.beginPath();
+      ctx.moveTo(42, 146); ctx.lineTo(136, 76); ctx.lineTo(234, 74); ctx.lineTo(328, 146); ctx.closePath(); ctx.fill();
+      // Snow cap
+      ctx.fillStyle = tod === 2 ? '#b8cce6' : (tod === 1 ? '#ffd8b0' : '#f5fbff');
+      ctx.beginPath();
+      ctx.moveTo(136, 76); ctx.lineTo(234, 74); ctx.lineTo(256, 94); ctx.lineTo(234, 88); ctx.lineTo(212, 98); ctx.lineTo(188, 88); ctx.lineTo(164, 98); ctx.lineTo(140, 88); ctx.lineTo(118, 94); ctx.closePath(); ctx.fill();
+
+      // Golden Savanna plains
+      const gr = ctx.createLinearGradient(0, 140, 0, BG_H);
+      gr.addColorStop(0, tod === 2 ? '#2d2b1f' : (tod === 1 ? '#c46c2e' : '#c9b04a'));
+      gr.addColorStop(1, tod === 2 ? '#1a1912' : (tod === 1 ? '#6e341c' : '#8c7228'));
+      ctx.fillStyle = gr; ctx.fillRect(0, 140, BG_W, 52);
+
+      // Umbrella Acacia trees
+      const sil = tod === 2 ? '#101417' : (tod === 1 ? '#2e1a1a' : '#2c3d22');
+      const drawAcacia = (x, y, h, w) => {
+        ctx.fillStyle = sil;
+        ctx.fillRect(x - 2, y - h, 4, h);
+        ctx.beginPath(); ctx.moveTo(x, y - h * 0.55); ctx.lineTo(x - 12, y - h + 4); ctx.lineTo(x, y - h * 0.65); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(x, y - h, w, 7, 0, 0, Math.PI * 2); ctx.fill();
+      };
+      drawAcacia(66, 174, 48, 38);
+      drawAcacia(306, 168, 40, 32);
+
+      // Giraffe silhouettes
+      ctx.fillStyle = sil;
+      [[124, 160, 1], [148, 164, 0.78]].forEach(([gx, gy, sc]) => {
+        ctx.fillRect(gx - 5 * sc, gy - 8 * sc, 10 * sc, 6 * sc);
+        ctx.fillRect(gx - 4 * sc, gy - 2 * sc, 2 * sc, 12 * sc);
+        ctx.fillRect(gx + 2 * sc, gy - 2 * sc, 2 * sc, 12 * sc);
+        ctx.fillRect(gx + 3 * sc, gy - 26 * sc, 3 * sc, 20 * sc);
+        ctx.fillRect(gx + 3 * sc, gy - 28 * sc, 6 * sc, 3 * sc);
+      });
+    },
+
+    // 14. New York (ニューヨーク)
+    newyork(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 40, 1414, 4);
+      // Manhattan skyline skyscrapers
+      const r = rng(1414);
+      const bldgs = [
+        [8, 92, 26], [36, 68, 22], [60, 104, 24], [86, 52, 28], [116, 86, 22],
+        [140, 38, 26], [168, 72, 24], [194, 58, 28], [224, 88, 22], [248, 46, 26],
+        [276, 80, 26], [304, 98, 24], [330, 66, 30]
+      ];
+      bldgs.forEach(([x, y, w], i) => {
+        const col = tod === 2 ? '#1a253b' : (tod === 1 ? '#4a3d5c' : '#637a94');
+        const hi = tod === 2 ? '#293957' : (tod === 1 ? '#704e66' : '#859db8');
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, w, 152 - y);
+        ctx.fillStyle = hi;
+        ctx.fillRect(x, y, 5, 152 - y);
+        // Spire on tallest (Empire State feel)
+        if (i === 5) {
+          ctx.fillStyle = col; ctx.fillRect(x + 6, y - 14, w - 12, 14);
+          ctx.fillRect(x + w / 2 - 1, y - 30, 2, 18);
+          if (tod !== 0) { ctx.fillStyle = '#ff4f4f'; ctx.fillRect(x + w / 2 - 1, y - 31, 2, 2); }
+        }
+        // Windows grid
+        drawLitWindows(ctx, x + 4, y + 6, Math.floor((w - 6) / 6), Math.floor((148 - y) / 7), 3, 4, 3, 3, sky.winOn ? '#ffe17d' : '#a8cbe8', 1400 + i);
+      });
+
+      // Hudson River
+      drawWater(ctx, 150, tod === 2 ? '#121f38' : (tod === 1 ? '#6e4361' : '#3d74a1'), tod === 2 ? '#080e1c' : (tod === 1 ? '#30213b' : '#1f4466'), tod);
+      // City lights shimmer on river
+      if (sky.winOn) {
+        for (let i = 0; i < 24; i++) {
+          ctx.fillStyle = i % 3 === 0 ? 'rgba(255,140,100,0.28)' : 'rgba(255,228,125,0.28)';
+          ctx.fillRect(16 + i * 14, 154 + (i % 5) * 6, 8, 2);
+        }
+      }
+
+      // Iconic Statue of Liberty foreground left
+      const lx = 58;
+      const lib = tod === 2 ? '#3b736d' : '#58a399';
+      ctx.fillStyle = tod === 2 ? '#3c3e45' : '#807a6e';
+      ctx.fillRect(lx - 14, 134, 28, 30); // pedestal
+      ctx.fillStyle = lib;
+      ctx.fillRect(lx - 7, 102, 14, 32); // robe
+      ctx.beginPath(); ctx.arc(lx, 96, 5, 0, Math.PI * 2); ctx.fill(); // head
+      // Crown spikes
+      [-6, -3, 0, 3, 6].forEach(ox => { ctx.beginPath(); ctx.moveTo(lx + ox * 0.5, 92); ctx.lineTo(lx + ox, 86); ctx.strokeStyle = lib; ctx.lineWidth = 1.5; ctx.stroke(); });
+      // Raised torch arm & glowing flame
+      ctx.strokeStyle = lib; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(lx + 5, 104); ctx.lineTo(lx + 11, 80); ctx.stroke();
+      ctx.fillStyle = '#ffdf6b';
+      ctx.beginPath(); ctx.arc(lx + 11, 77, 3.5, 0, Math.PI * 2); ctx.fill();
+      if (tod !== 0) {
+        ctx.fillStyle = 'rgba(255,220,100,0.35)';
+        ctx.beginPath(); ctx.arc(lx + 11, 77, 10, 0, Math.PI * 2); ctx.fill();
+      }
+    },
+
+    // 15. Maya Ruins (マヤ遺跡)
+    maya(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 44, 1515, 5);
+      // Lush rainforest canopy
+      ctx.fillStyle = tod === 2 ? '#122419' : (tod === 1 ? '#293b25' : '#265c32');
+      ctx.fillRect(0, 128, BG_W, 64);
+      for (let x = 0; x < BG_W; x += 24) {
+        ctx.beginPath(); ctx.arc(x + 12, 130 + (x % 3) * 5, 22, 0, Math.PI * 2); ctx.fill();
+      }
+      // Chichen Itza El Castillo stepped pyramid
+      const cx = 184;
+      const st = tod === 2 ? '#474f48' : (tod === 1 ? '#997a54' : '#a8a088');
+      const stDk = tod === 2 ? '#292e2a' : (tod === 1 ? '#5e4a35' : '#736e5c');
+      const stHi = tod === 2 ? '#616b62' : (tod === 1 ? '#c79f68' : '#c9c0a8');
+      const levels = 7;
+      for (let i = 0; i < levels; i++) {
+        const w = 184 - i * 20;
+        const y = 148 - i * 11;
+        ctx.fillStyle = i % 2 === 0 ? st : stHi;
+        ctx.fillRect(cx - w / 2, y, w, 11);
+        ctx.fillStyle = stDk;
+        ctx.fillRect(cx - w / 2, y + 9, w, 2);
+      }
+      // Top temple sanctuary
+      ctx.fillStyle = st; ctx.fillRect(cx - 24, 54, 48, 22);
+      ctx.fillStyle = '#1c241e'; ctx.fillRect(cx - 8, 62, 16, 14);
+      // Central grand stairway
+      ctx.fillStyle = stHi;
+      ctx.beginPath(); ctx.moveTo(cx - 10, 76); ctx.lineTo(cx + 10, 76); ctx.lineTo(cx + 22, 158); ctx.lineTo(cx - 22, 158); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = stDk;
+      for (let y = 78; y < 156; y += 5) {
+        const sw = 10 + ((y - 76) / 80) * 12;
+        ctx.fillRect(cx - sw, y, sw * 2, 1.5);
+      }
+      // Foreground jungle clearing & ancient stone glyphs
+      ctx.fillStyle = tod === 2 ? '#16291c' : '#356638';
+      ctx.fillRect(0, 156, BG_W, 36);
+      drawPalm(ctx, 28, 164, 54, 12, tod === 2 ? '#0e1d13' : '#1d4726');
+      drawPalm(ctx, 342, 164, 58, -12, tod === 2 ? '#0e1d13' : '#1d4726');
+    },
+
+    // 16. Antarctica (南極)
+    antarctica(ctx, sky, tod) {
+      // Shimmering Aurora bands baked base (animated ribbons added live!)
+      if (tod === 2) {
+        const ag = ctx.createLinearGradient(0, 16, 0, 96);
+        ag.addColorStop(0, 'rgba(60,255,190,0.0)');
+        ag.addColorStop(0.5, 'rgba(60,255,190,0.22)');
+        ag.addColorStop(1, 'rgba(130,100,255,0.0)');
+        ctx.fillStyle = ag;
+        ctx.fillRect(0, 16, BG_W, 80);
+      }
+      drawCloudBank(ctx, sky, 44, 1616, 3);
+      // Giant jagged Icebergs
+      const ice = tod === 2 ? '#5989b0' : (tod === 1 ? '#d9b5c9' : '#d8f0ff');
+      const iceHi = tod === 2 ? '#8bc2eb' : (tod === 1 ? '#ffded4' : '#ffffff');
+      const iceSh = tod === 2 ? '#294c70' : (tod === 1 ? '#7d6087' : '#80b5d9');
+      const berg = (pts) => {
+        ctx.fillStyle = ice; ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = iceSh; ctx.beginPath();
+        const mid = Math.floor(pts.length / 2);
+        ctx.moveTo(pts[mid][0], pts[mid][1]);
+        for (let i = mid + 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.lineTo(pts[mid][0], pts[0][1]);
+        ctx.closePath(); ctx.fill();
+      };
+      berg([[12, 148], [46, 86], [82, 102], [116, 66], [148, 148]]);
+      berg([[210, 148], [248, 74], [286, 98], [326, 62], [358, 148]]);
+      // Distant glacier ridge
+      ctx.fillStyle = iceHi;
+      ctx.beginPath(); ctx.moveTo(0, 148); ctx.lineTo(96, 128); ctx.lineTo(184, 118); ctx.lineTo(272, 128); ctx.lineTo(368, 148); ctx.closePath(); ctx.fill();
+
+      // Freezing ocean
+      drawWater(ctx, 146, tod === 2 ? '#112a47' : (tod === 1 ? '#524b73' : '#3074a6'), tod === 2 ? '#081526' : (tod === 1 ? '#29294a' : '#1b476e'), tod);
+
+      // Ice floes & cute tiny penguins
+      ctx.fillStyle = iceHi;
+      ctx.beginPath(); ctx.ellipse(92, 166, 46, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(278, 168, 42, 8, 0, 0, Math.PI * 2); ctx.fill();
+      [[78, 158], [94, 156], [110, 160], [268, 159], [286, 161]].forEach(([px, py]) => {
+        ctx.fillStyle = '#18202c'; ctx.fillRect(px - 2.5, py - 7, 5, 8);
+        ctx.fillStyle = '#f2f7fc'; ctx.fillRect(px - 1, py - 5, 2.5, 5);
+        ctx.fillStyle = '#f29f38'; ctx.fillRect(px + 2, py - 6, 2, 1.5);
+      });
+    },
+
+    // 17. Easter Island (イースター島 — FINAL LOCATION!)
+    easter(ctx, sky, tod) {
+      drawCloudBank(ctx, sky, 46, 1717, 4);
+      // Pacific Ocean horizon
+      drawWater(ctx, 134, tod === 2 ? '#102247' : '#853c59', tod === 2 ? '#070f24' : '#3b2447', tod);
+      // Distant volcanic cone (Rano Raraku)
+      ctx.fillStyle = tod === 2 ? '#1b2640' : '#4a2e47';
+      ctx.beginPath(); ctx.moveTo(0, 144); ctx.lineTo(86, 108); ctx.lineTo(176, 144); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(212, 144); ctx.lineTo(298, 114); ctx.lineTo(368, 144); ctx.closePath(); ctx.fill();
+
+      // Rolling volcanic grassy hills
+      ctx.fillStyle = tod === 2 ? '#1e3038' : '#4d4d38';
+      ctx.beginPath();
+      ctx.moveTo(0, 150); ctx.quadraticCurveTo(96, 132, 192, 148); ctx.quadraticCurveTo(286, 134, 368, 150); ctx.lineTo(368, 192); ctx.lineTo(0, 192); ctx.closePath(); ctx.fill();
+
+      // Iconic Moai Statues lined up!
+      const moaiCol = tod === 2 ? '#596373' : '#73655a';
+      const moaiHi = tod === 2 ? '#8b9ab0' : '#b8856b';
+      const moaiSh = tod === 2 ? '#2e3645' : '#403436';
+      const drawMoai = (x, y, s, hat = false) => {
+        ctx.save();
+        ctx.translate(x, y); ctx.scale(s, s);
+        ctx.fillStyle = moaiCol;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0); ctx.lineTo(-10, -48); ctx.lineTo(10, -48); ctx.lineTo(14, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = moaiHi;
+        ctx.beginPath();
+        ctx.moveTo(-10, -48); ctx.lineTo(2, -48); ctx.lineTo(0, 0); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+        // Brow ridge & deep eye sockets
+        ctx.fillStyle = moaiSh;
+        ctx.fillRect(-10, -38, 16, 4);
+        ctx.fillRect(-9, -33, 5, 4);
+        ctx.fillRect(0, -33, 5, 4);
+        // Long nose
+        ctx.fillStyle = moaiHi;
+        ctx.fillRect(-3, -34, 4, 15);
+        ctx.fillStyle = moaiSh;
+        ctx.fillRect(-7, -14, 12, 2); // stern mouth
+        ctx.fillRect(-5, -10, 8, 2); // chin shadow
+        // Optional Pukao topknot
+        if (hat) {
+          ctx.fillStyle = tod === 2 ? '#6e342d' : '#a84432';
+          ctx.fillRect(-10, -58, 20, 11);
+        }
+        ctx.restore();
+      };
+      drawMoai(58, 166, 0.96, true);
+      drawMoai(122, 162, 0.80, false);
+      drawMoai(184, 168, 1.18, true);
+      drawMoai(246, 162, 0.82, false);
+      drawMoai(310, 166, 0.96, true);
+    }
+  };
+
+  function getBackgroundCanvas(locId, tod, locNum) {
+    const key = `${locId}_${tod}`;
+    if (cache.has(key)) return cache.get(key);
+
+    const c = document.createElement('canvas');
+    c.width = BG_W * SCALE;
+    c.height = BG_H * SCALE;
+    const ctx = c.getContext('2d');
+    ctx.scale(SCALE, SCALE);
+
+    const sky = getSky(locId, tod);
+    drawSky(ctx, sky, tod, locId, locNum * 100 + tod * 31);
+
+    const fn = PAINTERS[locId] || PAINTERS.fuji;
+    fn(ctx, sky, tod);
+
+    // Subtle atmospheric vignette / contrast balance so foreground balloons pop cleanly!
+    if (sky.tint) {
+      ctx.fillStyle = sky.tint;
+      ctx.fillRect(0, 0, BG_W, BG_H);
+    }
+    const vg = ctx.createLinearGradient(0, 0, 0, BG_H);
+    vg.addColorStop(0, 'rgba(0,0,0,0.08)');
+    vg.addColorStop(0.5, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.16)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, BG_W, BG_H);
+
+    cache.set(key, c);
+    return c;
+  }
+
+  // Animated environmental overlay drawn every frame
+  function drawAmbient(ctx, locId, tod, time) {
+    ctx.save();
+    ctx.translate(WORLD.LEFT, WORLD.TOP);
+
+    // Drifting tiny pixel clouds
+    ctx.fillStyle = tod === 2 ? 'rgba(90,115,165,0.16)' : (tod === 1 ? 'rgba(255,210,165,0.22)' : 'rgba(255,255,255,0.28)');
+    for (let i = 0; i < 3; i++) {
+      const cx = ((time * (6 + i * 2) + i * 135) % (BG_W + 70)) - 35;
+      const cy = 22 + i * 14;
+      ctx.fillRect(cx, cy, 28 + i * 6, 4);
+      ctx.fillRect(cx + 6, cy - 3, 16 + i * 4, 3);
+    }
+
+    // Twinkling stars at night
+    if (tod === 2) {
+      for (let i = 0; i < 12; i++) {
+        const twinkle = 0.5 + 0.5 * Math.sin(time * 3 + i * 1.9);
+        if (twinkle > 0.72) {
+          const sx = (i * 31 + 17) % BG_W;
+          const sy = (i * 19 + 11) % 90;
+          ctx.fillStyle = `rgba(255,252,220,${twinkle})`;
+          ctx.fillRect(sx, sy, 2, 2);
+        }
+      }
+      // Occasional shooting star on Easter Island / Antarctica / Egypt
+      if (locId === 'easter' || locId === 'antarctica' || locId === 'egypt') {
+        const phase = (time * 0.22) % 1;
+        if (phase < 0.16) {
+          const p = phase / 0.16;
+          const sx = 80 + p * 180, sy = 14 + p * 54;
+          ctx.strokeStyle = `rgba(255,250,210,${1 - p})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx - 18, sy - 6); ctx.stroke();
+        }
+      }
+    }
+
+    // Mt. Fuji falling cherry blossom petals!
+    if (locId === 'fuji') {
+      ctx.fillStyle = tod === 2 ? '#e6a8c2' : '#ffd1e0';
+      for (let i = 0; i < 14; i++) {
+        const px = (i * 37 + time * (12 + (i % 3) * 4) + Math.sin(time * 2 + i) * 8) % BG_W;
+        const py = (i * 29 + time * (18 + (i % 4) * 3)) % BG_H;
+        ctx.fillRect(px, py, 2.5, 2);
+      }
+    }
+
+    // Snowfall in Leningrad & Antarctica
+    if (locId === 'antarctica' || locId === 'leningrad') {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      const cnt = locId === 'antarctica' ? 28 : 16;
+      for (let i = 0; i < cnt; i++) {
+        const px = (i * 23 + Math.sin(time * 1.4 + i) * 14 + time * 9) % BG_W;
+        const py = (i * 19 + time * (22 + (i % 5) * 4)) % BG_H;
+        ctx.fillRect(px, py, i % 4 === 0 ? 2 : 1.5, i % 4 === 0 ? 2 : 1.5);
+      }
+    }
+
+    // Live shimmering Aurora in Antarctica evening/night
+    if (locId === 'antarctica' && tod >= 1) {
+      ctx.lineWidth = 6;
+      for (let b = 0; b < 2; b++) {
+        ctx.strokeStyle = b === 0 ? 'rgba(64,255,190,0.22)' : 'rgba(130,170,255,0.18)';
+        ctx.beginPath();
+        for (let x = 0; x <= BG_W; x += 12) {
+          const y = 34 + b * 18 + Math.sin(x * 0.02 + time * 0.9 + b) * 12 + Math.cos(x * 0.04 - time * 0.6) * 5;
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Water shimmer lines
+    if (['fuji', 'keirin', 'angkor', 'taj', 'leningrad', 'paris', 'london', 'newyork', 'antarctica'].includes(locId)) {
+      ctx.fillStyle = tod === 1 ? 'rgba(255,220,140,0.35)' : (tod === 2 ? 'rgba(200,225,255,0.24)' : 'rgba(255,255,255,0.35)');
+      for (let i = 0; i < 10; i++) {
+        const y = 152 + (i % 5) * 8;
+        const x = (i * 53 + Math.sin(time * 2 + i) * 16 + BG_W) % BG_W;
+        ctx.fillRect(x, y, 10 + (i % 3) * 6, 1.2);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  return {
+    draw(ctx, loc, tod, time) {
+      const bg = getBackgroundCanvas(loc.id, tod, loc.num);
+      ctx.drawImage(bg, WORLD.LEFT, WORLD.TOP, BG_W, BG_H);
+      drawAmbient(ctx, loc.id, tod, time);
+    }
+  };
+})();
+
+
+// === 04_sprites.js ===
+/* === 04_sprites.js: Original 16-Bit Arcade Sprites, Frame, World Map & Ending === */
+
+const Sprites = (() => {
+  // Balloon rich palettes (red, blue, green, gold, ice, purple)
+  const BALL_PAL = {
+    red:    { base: '#e03535', hi: '#ff8a8a', dk: '#8f171f', rim: '#470a11', spec: '#fff2f2' },
+    blue:   { base: '#2c7ce0', hi: '#87c5ff', dk: '#14418f', rim: '#0a1f4a', spec: '#f0f8ff' },
+    green:  { base: '#2db864', hi: '#8ff2b4', dk: '#146936', rim: '#09361b', spec: '#f0fff6' },
+    gold:   { base: '#e6a825', hi: '#ffe48a', dk: '#94620a', rim: '#4a2e04', spec: '#fffdf0' },
+    ice:    { base: '#4dc9e6', hi: '#c2f4ff', dk: '#1c7d9e', rim: '#0d3e52', spec: '#ffffff' },
+    purple: { base: '#9e47d9', hi: '#dc9eff', dk: '#5c1b8a', rim: '#2e0a47', spec: '#fcf2ff' }
+  };
+
+  function drawFrame(ctx, loc) {
+    // Top, left, right, floor architectural stone/brick borders
+    const drawBrickStrip = (x, y, w, h, horiz) => {
+      ctx.fillStyle = loc.wall;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = loc.wallHi;
+      if (horiz) {
+        for (let bx = x; bx < x + w; bx += 16) {
+          ctx.fillRect(bx + 1, y + 1, Math.min(14, x + w - bx - 1), h - 3);
+        }
+      } else {
+        for (let by = y; by < y + h; by += 12) {
+          ctx.fillRect(x + 1, by + 1, w - 3, Math.min(10, y + h - by - 1));
+        }
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    };
+
+    // Outer frame
+    drawBrickStrip(0, 0, WORLD.W, 8, true);        // Ceiling
+    drawBrickStrip(0, 8, 8, 192, false);         // Left wall
+    drawBrickStrip(376, 8, 8, 192, false);       // Right wall
+    drawBrickStrip(0, 200, WORLD.W, 8, true);    // Floor
+
+    // Subtle ground highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(8, 200, 368, 1);
+
+    // Corner rivets
+    ctx.fillStyle = '#ffe082';
+    [[3,3],[379,3],[3,203],[379,203]].forEach(([rx,ry]) => ctx.fillRect(rx, ry, 2, 2));
+  }
+
+  function drawBlock(ctx, blk, loc, time) {
+    const { x, y, w, h, kind, flash } = blk;
+    if (kind === 'hidden') {
+      // Invisible until hit (unless faint shimmer hint)
+      const shimmer = Math.sin(time * 3 + x) > 0.96;
+      if (shimmer) {
+        ctx.fillStyle = 'rgba(255,245,180,0.28)';
+        ctx.fillRect(x + w / 2 - 2, y + h / 2 - 2, 4, 4);
+      }
+      return;
+    }
+
+    if (kind === 'solid') {
+      ctx.fillStyle = '#1f242c';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = loc.solid;
+      ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      // Bevel highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillRect(x + 1, y + 1, w - 2, 2);
+      ctx.fillRect(x + 1, y + 1, 2, h - 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(x + 1, y + h - 2, w - 2, 1);
+      ctx.fillRect(x + w - 2, y + 1, 1, h - 2);
+      // Corner rivets
+      ctx.fillStyle = '#d4dce6';
+      ctx.fillRect(x + 3, y + 3, 1.5, 1.5);
+      ctx.fillRect(x + w - 4.5, y + 3, 1.5, 1.5);
+      if (h >= 12) {
+        ctx.fillRect(x + 3, y + h - 4.5, 1.5, 1.5);
+        ctx.fillRect(x + w - 4.5, y + h - 4.5, 1.5, 1.5);
+      }
+    } else {
+      // Breakable block (warm cracked/beveled tile)
+      ctx.fillStyle = flash > 0 ? '#ffffff' : '#26160f';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = flash > 0 ? '#fff2b8' : loc.brick;
+      ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+      // Brick joints
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      if (w >= 24) {
+        ctx.fillRect(x + Math.floor(w / 2), y + 1, 1, h - 2);
+      }
+      ctx.fillRect(x + 1, y + Math.floor(h / 2), w - 2, 1);
+      // Specular top edge
+      ctx.fillStyle = 'rgba(255,235,195,0.45)';
+      ctx.fillRect(x + 1, y + 1, w - 2, 1.5);
+      // Small crack lines to signal breakability
+      ctx.strokeStyle = 'rgba(40,18,8,0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 5, y + 2);
+      ctx.lineTo(x + 9, y + h * 0.55);
+      ctx.lineTo(x + 7, y + h - 2);
+      ctx.stroke();
+      // Subtle star dot if it holds an item
+      if (blk.item) {
+        ctx.fillStyle = 'rgba(255,250,180,0.75)';
+        ctx.fillRect(x + w - 5, y + 2, 2, 2);
+      }
+    }
+  }
+
+  function drawLadder(ctx, lad) {
+    const { x, y, w, h } = lad;
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x + 2, y, 2, h);
+    ctx.fillRect(x + w - 1, y, 2, h);
+    // Rails
+    ctx.fillStyle = '#5c3c1e';
+    ctx.fillRect(x + 1, y, 3, h);
+    ctx.fillRect(x + w - 4, y, 3, h);
+    ctx.fillStyle = '#c4904b';
+    ctx.fillRect(x + 1.5, y, 1.5, h);
+    ctx.fillRect(x + w - 3.5, y, 1.5, h);
+    // Rungs
+    for (let ry = y + 4; ry < y + h - 2; ry += 8) {
+      ctx.fillStyle = '#472c14';
+      ctx.fillRect(x + 3, ry + 1, w - 6, 2.5);
+      ctx.fillStyle = '#e0b068';
+      ctx.fillRect(x + 3, ry, w - 6, 2);
+    }
+  }
+
+  function drawBalloon(ctx, b, time, frozen) {
+    const pal = BALL_PAL[b.color] || BALL_PAL.red;
+    const r = b.r;
+    const cx = b.x, cy = b.y;
+    // Slight squash when hitting floor
+    const sy = b.squash > 0 ? 1 - b.squash * 0.22 : 1;
+    const sx = b.squash > 0 ? 1 + b.squash * 0.18 : 1;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sx, sy);
+
+    // Outer dark crisp ring
+    ctx.fillStyle = frozen ? '#b8f0ff' : pal.rim;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base shadow layer
+    ctx.fillStyle = pal.dk;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(1, r - 1.1), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Main midtone offset upward-left for spherical depth
+    ctx.fillStyle = pal.base;
+    ctx.beginPath();
+    ctx.arc(-r * 0.12, -r * 0.12, Math.max(1, r * 0.84), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Highlight dome
+    ctx.fillStyle = pal.hi;
+    ctx.beginPath();
+    ctx.arc(-r * 0.28, -r * 0.28, Math.max(0.8, r * 0.42), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp specular shine spot
+    ctx.fillStyle = pal.spec;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.34, -r * 0.34, Math.max(0.8, r * 0.18), Math.max(0.6, r * 0.12), -0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Frozen clock ice tint shimmer
+    if (frozen) {
+      ctx.strokeStyle = `rgba(220,250,255,${0.55 + 0.35 * Math.sin(time * 12)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 0.8, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlayer(ctx, p, time) {
+    // Invulnerable blink
+    if (p.invuln > 0 && Math.floor(time * 16) % 2 === 0) return;
+
+    const x = Math.round(p.x);
+    const y = Math.round(p.y); // feet y
+    const face = p.facing || 1;
+    const walking = Math.abs(p.vx) > 8 && !p.climbing;
+    const step = walking ? Math.sin(time * 18) : 0;
+    const climbStep = p.climbing ? (Math.floor(time * 10) % 2 === 0 ? 1 : -1) : 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 8, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shield force field aura
+    if (p.shield) {
+      const pulse = 0.55 + 0.3 * Math.sin(time * 9);
+      ctx.strokeStyle = `rgba(110,235,255,${pulse})`;
+      ctx.fillStyle = `rgba(110,235,255,${pulse * 0.18})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -14, 12.5, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.scale(face, 1);
+
+    // Legs & sneakers
+    const legL = walking ? step * 4 : (p.climbing ? climbStep * 2 : 0);
+    const legR = walking ? -step * 4 : (p.climbing ? -climbStep * 2 : 0);
+    ctx.fillStyle = '#28457a'; // jeans
+    ctx.fillRect(-5 + legL * 0.5, -10, 4, 8);
+    ctx.fillRect(1 + legR * 0.5, -10, 4, 8);
+    ctx.fillStyle = '#d9382c'; // red sneakers
+    ctx.fillRect(-6 + legL * 0.6, -3, 6, 3);
+    ctx.fillRect(1 + legR * 0.6, -3, 6, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-6 + legL * 0.6, -1, 6, 1);
+    ctx.fillRect(1 + legR * 0.6, -1, 6, 1);
+
+    // Torso (blue explorer vest over cream tee)
+    ctx.fillStyle = '#f5f0e1';
+    ctx.fillRect(-5, -18, 10, 9);
+    ctx.fillStyle = '#2b7de0';
+    ctx.fillRect(-6, -18, 3, 8);
+    ctx.fillRect(3, -18, 3, 8);
+    // Belt
+    ctx.fillStyle = '#5c341d';
+    ctx.fillRect(-5.5, -11, 11, 2);
+    ctx.fillStyle = '#f2c94c';
+    ctx.fillRect(-1, -11, 2.5, 2);
+
+    // Arms & harpoon launcher pose
+    if (p.shootTimer > 0 && !p.climbing) {
+      // Arms raised firing upward!
+      ctx.fillStyle = '#ffcf9e';
+      ctx.fillRect(-2, -26, 4, 9);
+      // Launcher nozzle
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(-3, -29, 6, 4);
+      ctx.fillStyle = '#f2c94c';
+      ctx.fillRect(-1.5, -31, 3, 2);
+    } else if (p.climbing) {
+      ctx.fillStyle = '#ffcf9e';
+      ctx.fillRect(-7, -18 + climbStep * 2, 3, 7);
+      ctx.fillRect(4, -18 - climbStep * 2, 3, 7);
+    } else {
+      ctx.fillStyle = '#ffcf9e';
+      ctx.fillRect(-7, -16 - step * 1.5, 3, 6);
+      ctx.fillRect(4, -16 + step * 1.5, 3, 6);
+    }
+
+    // Head
+    ctx.fillStyle = '#ffcf9e';
+    ctx.fillRect(-5, -26, 10, 9);
+    // Back hair / ear
+    ctx.fillStyle = '#3b2416';
+    ctx.fillRect(-6, -24, 2.5, 5);
+    // Crisp eye (looking slightly up when shooting)
+    ctx.fillStyle = '#1d1a1a';
+    if (p.climbing) {
+      // Back of head while climbing
+      ctx.fillStyle = '#3b2416';
+      ctx.fillRect(-5, -25, 10, 8);
+    } else if (p.stunTimer > 0) {
+      // Dizzy eyes X_X
+      ctx.fillRect(0, -23, 2, 1); ctx.fillRect(2, -22, 1, 1);
+      ctx.fillRect(2, -23, 1, 1); ctx.fillRect(0, -22, 2, 1);
+    } else {
+      ctx.fillRect(1, p.shootTimer > 0 ? -24 : -22.5, 2, 2.5);
+    }
+
+    // Iconic red explorer cap with white front & brim
+    ctx.fillStyle = '#e0312d';
+    ctx.fillRect(-6, -29, 12, 4.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-1, -29, 6, 3.5);
+    ctx.fillStyle = '#b51e1b';
+    ctx.fillRect(-6, -25.5, 14, 1.8); // cap visor
+
+    // Stun stars circling head
+    if (p.stunTimer > 0) {
+      for (let i = 0; i < 3; i++) {
+        const ang = time * 10 + i * (Math.PI * 2 / 3);
+        const sx = Math.cos(ang) * 9;
+        const sy = -31 + Math.sin(ang) * 2.5;
+        ctx.fillStyle = '#ffe066';
+        ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawWire(ctx, w, time) {
+    if (w.kind === 'vulcan') {
+      // Vulcan missile bullet
+      ctx.fillStyle = '#fff59d';
+      ctx.fillRect(w.x - 2, w.yTop, 4, 10);
+      ctx.fillStyle = '#ff6b35';
+      ctx.fillRect(w.x - 1.5, w.yTop + 8, 3, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(w.x - 0.8, w.yTop, 1.6, 5);
+      return;
+    }
+
+    // Blink warning when anchored power wire is about to vanish
+    if (w.stuck && w.life < 1.2 && Math.floor(time * 18) % 2 === 0) return;
+
+    const isPower = w.kind === 'power';
+    const x = Math.round(w.x);
+    const y0 = Math.round(w.yTop);
+    const y1 = Math.round(w.yBottom);
+
+    // Metallic coiled harpoon cable (zig-zag classic Pang look!)
+    ctx.strokeStyle = isPower ? '#ffea70' : '#dce8f5';
+    ctx.lineWidth = isPower ? 2.2 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(x, y1);
+    const seg = 5;
+    for (let y = y1; y > y0; y -= seg) {
+      const ny = Math.max(y0, y - seg);
+      const zig = (((Math.floor(y / seg) + Math.floor(time * 24)) % 2) === 0 ? -1 : 1) * (w.stuck ? 1.8 : 2.8);
+      ctx.lineTo(x + zig, ny);
+    }
+    ctx.stroke();
+
+    // Inner glow for power wire
+    if (isPower) {
+      ctx.strokeStyle = '#ff8c2b';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+
+    // Arrowhead / grappling anchor tip
+    ctx.fillStyle = isPower ? '#ff9800' : '#f7fbff';
+    ctx.beginPath();
+    ctx.moveTo(x, y0 - 2);
+    ctx.lineTo(x - 4.5, y0 + 5);
+    ctx.lineTo(x + 4.5, y0 + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#1f2937';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+  }
+
+  function drawItem(ctx, it, time) {
+    // Blink when expiring
+    if (it.life < 2.0 && Math.floor(time * 16) % 2 === 0) return;
+    const x = Math.round(it.x);
+    const y = Math.round(it.y + Math.sin(time * 6) * (it.landed ? 1 : 0));
+
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Crisp dark rounded plate glow
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    switch (it.type) {
+      case 'double':
+        // Twin arrows
+        ctx.fillStyle = '#5eead4';
+        ctx.fillRect(-4, -3, 2, 8); ctx.fillRect(2, -3, 2, 8);
+        ctx.beginPath(); ctx.moveTo(-3, -6); ctx.lineTo(-6, -2); ctx.lineTo(0, -2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(3, -6); ctx.lineTo(0, -2); ctx.lineTo(6, -2); ctx.fill();
+        break;
+      case 'power':
+        // Golden grappling anchor
+        ctx.fillStyle = '#ffd43b';
+        ctx.fillRect(-1.5, -5, 3, 10);
+        ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(-5, -1); ctx.lineTo(5, -1); ctx.fill();
+        ctx.fillStyle = '#ff6b35';
+        ctx.fillRect(-4, 2, 8, 2);
+        break;
+      case 'vulcan':
+        // Rapid gun icon
+        ctx.fillStyle = '#ff8c42';
+        ctx.fillRect(-5, -2, 10, 4);
+        ctx.fillRect(-4, 2, 3, 4);
+        ctx.fillStyle = '#fff59d';
+        ctx.fillRect(4, -3, 3, 2);
+        ctx.fillRect(4, 0, 3, 2);
+        break;
+      case 'clock':
+        // Stopwatch
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath(); ctx.arc(0, 1, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#f59e0b'; ctx.fillRect(-2, -6.5, 4, 2);
+        ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(0, 1); ctx.lineTo(0, -2.5); ctx.moveTo(0, 1); ctx.lineTo(3, 2); ctx.stroke();
+        break;
+      case 'hourglass':
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.moveTo(-4, -5); ctx.lineTo(4, -5); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(4, 5); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(-3.5, -5.5, 7, 1.5); ctx.fillRect(-3.5, 4, 7, 1.5);
+        break;
+      case 'dynamite':
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-4.5, -3, 9, 8);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(-4.5, -1, 9, 1.2); ctx.fillRect(-4.5, 2, 9, 1.2);
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(0, -3); ctx.quadraticCurveTo(3, -6, 5, -5); ctx.stroke();
+        ctx.fillStyle = Math.floor(time * 16) % 2 === 0 ? '#fef08a' : '#f97316';
+        ctx.beginPath(); ctx.arc(5, -5, 2, 0, Math.PI * 2); ctx.fill();
+        break;
+      case 'shield':
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(0, -6); ctx.lineTo(5, -3); ctx.lineTo(4, 3); ctx.lineTo(0, 6.5); ctx.lineTo(-4, 3); ctx.lineTo(-5, -3);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-1, -3, 2, 6); ctx.fillRect(-3, -1, 6, 2);
+        break;
+      case '1up':
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-6, -4, 12, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 6px monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('1UP', 0, 0.5);
+        break;
+      case 'cake':
+        ctx.fillStyle = '#fef3c7'; ctx.fillRect(-5, -1, 10, 5);
+        ctx.fillStyle = '#fb7185'; ctx.fillRect(-5, 1, 10, 1.5);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(-5, -3, 10, 2);
+        ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(0, -4.5, 2, 0, Math.PI * 2); ctx.fill();
+        break;
+      default: // fruit (cherry / orange)
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(-2.5, 2, 3, 0, Math.PI * 2); ctx.arc(2.8, 2.5, 3, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(-2, -1); ctx.lineTo(0, -5); ctx.lineTo(3, 0); ctx.stroke();
+        break;
+    }
+
+    ctx.restore();
+  }
+
+  function drawEnemy(ctx, en, time) {
+    const x = Math.round(en.x);
+    const y = Math.round(en.y);
+    const anim = Math.sin(time * 12);
+
+    ctx.save();
+    ctx.translate(x, y);
+    if (en.vx < 0) ctx.scale(-1, 1);
+
+    if (en.type === 'crab') {
+      // Cute arcade crab walking on floor (pops balloons, stuns player!)
+      ctx.fillStyle = '#e04832';
+      ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
+      // Legs
+      ctx.strokeStyle = '#b82d1a'; ctx.lineWidth = 1.5;
+      [-5, -2, 2, 5].forEach((lx, i) => {
+        ctx.beginPath(); ctx.moveTo(lx, 3); ctx.lineTo(lx + (i < 2 ? -2 : 2), 6 + (anim * (i % 2 ? 1 : -1))); ctx.stroke();
+      });
+      // Claws raised
+      ctx.fillStyle = '#ff6b4a';
+      ctx.beginPath(); ctx.arc(-8, -4 + anim, 3, 0, Math.PI * 2); ctx.arc(8, -4 - anim, 3, 0, Math.PI * 2); ctx.fill();
+      // Eyes
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(-3.5, -5, 2.5, 3); ctx.fillRect(1, -5, 2.5, 3);
+      ctx.fillStyle = '#111111'; ctx.fillRect(-2.5, -4, 1.5, 1.5); ctx.fillRect(2, -4, 1.5, 1.5);
+    } else if (en.type === 'hermit') {
+      // Hermit crab with coiled shell
+      ctx.fillStyle = '#d99b4a';
+      ctx.beginPath(); ctx.arc(-2, -1, 6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#7c4d18'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(-2, -1, 3.5, 0, Math.PI * 1.5); ctx.stroke();
+      ctx.fillStyle = '#e05a47';
+      ctx.fillRect(2, -1, 5, 5);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(5, -4, 2, 2.5);
+      ctx.fillStyle = '#111111'; ctx.fillRect(6, -3.5, 1, 1);
+    } else if (en.type === 'owl') {
+      // Owl flying straight across sky
+      ctx.fillStyle = '#8c5a32';
+      ctx.beginPath(); ctx.ellipse(0, 0, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+      // Wings flapping
+      ctx.fillStyle = '#633c1e';
+      ctx.beginPath(); ctx.moveTo(-2, -1); ctx.lineTo(-10, -5 + anim * 5); ctx.lineTo(-6, 3); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(2, -1); ctx.lineTo(10, -5 + anim * 5); ctx.lineTo(6, 3); ctx.closePath(); ctx.fill();
+      // Belly & big yellow eyes
+      ctx.fillStyle = '#e6c9a0';
+      ctx.beginPath(); ctx.ellipse(0, 2, 4, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(-2.5, -2, 2.2, 0, Math.PI * 2); ctx.arc(2.5, -2, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.fillRect(-3, -2.5, 1.2, 1.2); ctx.fillRect(2, -2.5, 1.2, 1.2);
+      ctx.fillStyle = '#f59e0b'; ctx.fillRect(-1, 0, 2, 2);
+    } else {
+      // Swift blue/gold bird swooping
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.ellipse(0, 0, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(-8, -6 + anim * 6); ctx.lineTo(4, -2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.moveTo(6, -1); ctx.lineTo(11, 0.5); ctx.lineTo(6, 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(3, -2.5, 2, 2);
+      ctx.fillStyle = '#111'; ctx.fillRect(4, -2, 1, 1);
+    }
+
+    ctx.restore();
+  }
+
+  function drawHud(ctx, state) {
+    // Classic arcade bottom bar (y: 208..240)
+    const y = WORLD.HUD_Y;
+    ctx.fillStyle = '#0c101a';
+    ctx.fillRect(0, y, WORLD.W, 32);
+    ctx.fillStyle = '#2c3a54';
+    ctx.fillRect(0, y, WORLD.W, 2);
+
+    ctx.textBaseline = 'top';
+    ctx.font = 'bold 7px monospace';
+
+    // 1P Score
+    ctx.fillStyle = '#60a5fa';
+    ctx.textAlign = 'left';
+    ctx.fillText('1P', 10, y + 4);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 9px monospace';
+    ctx.fillText(String(state.score).padStart(7, '0'), 24, y + 3);
+
+    // HI-SCORE
+    ctx.fillStyle = '#fb923c';
+    ctx.font = 'bold 7px monospace';
+    ctx.fillText('HI', 10, y + 16);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 8px monospace';
+    ctx.fillText(String(state.hiScore).padStart(7, '0'), 24, y + 16);
+
+    // Lives mini explorer head icons
+    for (let i = 0; i < Math.min(state.lives, 5); i++) {
+      const lx = 94 + i * 11;
+      ctx.fillStyle = '#e0312d'; ctx.fillRect(lx, y + 6, 8, 3);
+      ctx.fillStyle = '#ffcf9e'; ctx.fillRect(lx + 1, y + 9, 6, 5);
+      ctx.fillStyle = '#111'; ctx.fillRect(lx + 5, y + 10, 1.5, 1.5);
+    }
+
+    // Current weapon badge
+    const wx = 94, wy = y + 17;
+    const wNames = { single: 'HARPOON', double: 'DOUBLE', power: 'POWER', vulcan: 'VULCAN' };
+    const wCols = { single: '#cbd5e1', double: '#2dd4bf', power: '#facc15', vulcan: '#fb923c' };
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(wx, wy, 50, 11);
+    ctx.strokeStyle = wCols[state.weapon] || '#cbd5e1';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(wx + 0.5, wy + 0.5, 49, 10);
+    ctx.fillStyle = wCols[state.weapon] || '#fff';
+    ctx.font = 'bold 7px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(wNames[state.weapon] || 'HARPOON', wx + 25, wy + 2.5);
+
+    // Center Stage + Landmark + Time of day
+    const st = state.stage;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 8px monospace';
+    ctx.fillText(`STAGE ${st.label} (${st.stageNum}/50)`, 222, y + 4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 8px sans-serif';
+    ctx.fillText(`${st.loc.jp} [${st.timeName}]`, 222, y + 15);
+
+    // Right: Time remaining
+    ctx.textAlign = 'right';
+    ctx.fillStyle = state.timeLeft <= 15 ? '#f87171' : '#93c5fd';
+    ctx.font = 'bold 7px monospace';
+    ctx.fillText('TIME', 374, y + 4);
+    ctx.fillStyle = state.timeLeft <= 15 && Math.floor(state.animTime * 8) % 2 === 0 ? '#ff4d4d' : '#ffffff';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(String(Math.ceil(Math.max(0, state.timeLeft))).padStart(3, '0'), 374, y + 13);
+
+    // Active clock/slow indicator badge
+    if (state.freezeTimer > 0) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 7px monospace';
+      ctx.fillText(`STOP ${state.freezeTimer.toFixed(1)}`, 332, y + 4);
+    } else if (state.slowTimer > 0) {
+      ctx.fillStyle = '#a78bfa';
+      ctx.font = 'bold 7px monospace';
+      ctx.fillText(`SLOW ${state.slowTimer.toFixed(1)}`, 332, y + 4);
+    }
+  }
+
+  // Stylized Retro World Map with Airplane Travel!
+  function drawWorldMap(ctx, fromIdx, toIdx, progress, time) {
+    // Rich deep arcade ocean gradient
+    const og = ctx.createLinearGradient(0, 24, 0, 210);
+    og.addColorStop(0, '#0f386b');
+    og.addColorStop(0.5, '#154d8c');
+    og.addColorStop(1, '#0e3564');
+    ctx.fillStyle = og;
+    ctx.fillRect(0, 0, WORLD.W, WORLD.H);
+    // Lat/long grid lines
+    ctx.strokeStyle = 'rgba(120,195,255,0.14)';
+    ctx.lineWidth = 1;
+    for (let x = 24; x < WORLD.W; x += 32) { ctx.beginPath(); ctx.moveTo(x, 24); ctx.lineTo(x, 212); ctx.stroke(); }
+    for (let y = 32; y < 212; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD.W, y); ctx.stroke(); }
+
+    // Map normalized coords cleanly inside safe frame y: [28..200]
+    const mapX = (mx) => mx * WORLD.W;
+    const mapY = (my) => 28 + my * 172;
+
+    // Crisp illustrated world continents with coastal rim & shadow
+    const land = (pts, fill = '#4eb36e', rim = '#2a6f44', shadow = '#0b2240') => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => i ? ctx.lineTo(mapX(x) + 1.2, mapY(y) + 2) : ctx.moveTo(mapX(x) + 1.2, mapY(y) + 2));
+      ctx.closePath();
+      ctx.fillStyle = shadow;
+      ctx.fill();
+
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => i ? ctx.lineTo(mapX(x), mapY(y)) : ctx.moveTo(mapX(x), mapY(y)));
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    };
+
+    // Greenland
+    land([[0.30,0.04],[0.39,0.04],[0.41,0.12],[0.36,0.17],[0.31,0.14]], '#b9dcdf', '#6b9aa3');
+    // North America
+    land([
+      [0.04,0.14],[0.12,0.10],[0.22,0.10],[0.28,0.16],[0.27,0.22],[0.32,0.27],
+      [0.27,0.33],[0.24,0.41],[0.21,0.44],[0.22,0.49],[0.18,0.51],[0.16,0.47],
+      [0.14,0.42],[0.10,0.36],[0.09,0.28],[0.05,0.22]
+    ]);
+    // Caribbean / Cuba hint
+    land([[0.22,0.47],[0.26,0.48],[0.25,0.50],[0.21,0.49]]);
+    // South America
+    land([
+      [0.21,0.53],[0.27,0.52],[0.32,0.57],[0.36,0.62],[0.35,0.69],[0.32,0.76],
+      [0.28,0.84],[0.25,0.87],[0.23,0.80],[0.22,0.70],[0.19,0.61],[0.19,0.56]
+    ]);
+    // UK & Ireland
+    land([[0.42,0.23],[0.45,0.22],[0.46,0.28],[0.43,0.29]]);
+    // Scandinavia
+    land([[0.47,0.08],[0.54,0.07],[0.55,0.18],[0.51,0.19],[0.48,0.14]]);
+    // Eurasia (unified Europe + Asia)
+    land([
+      [0.42,0.34],[0.45,0.29],[0.49,0.24],[0.54,0.16],[0.60,0.10],[0.70,0.09],
+      [0.82,0.11],[0.91,0.16],[0.88,0.23],[0.83,0.29],[0.82,0.36],[0.79,0.43],
+      [0.77,0.50],[0.76,0.57],[0.73,0.57],[0.71,0.50],[0.67,0.56],[0.63,0.46],
+      [0.60,0.43],[0.57,0.46],[0.54,0.41],[0.51,0.38],[0.48,0.36],[0.44,0.37]
+    ]);
+    // Africa
+    land([
+      [0.42,0.40],[0.48,0.39],[0.54,0.41],[0.58,0.48],[0.62,0.51],[0.60,0.59],
+      [0.57,0.67],[0.54,0.76],[0.50,0.75],[0.47,0.65],[0.45,0.56],[0.40,0.51],
+      [0.39,0.45]
+    ]);
+    // Madagascar
+    land([[0.61,0.67],[0.63,0.67],[0.62,0.74],[0.60,0.73]]);
+    // Japan archipelago
+    land([[0.85,0.31],[0.87,0.32],[0.86,0.38],[0.84,0.42],[0.83,0.39],[0.84,0.34]]);
+    // Southeast Asia & Indonesia hint
+    land([[0.74,0.60],[0.78,0.60],[0.79,0.63],[0.74,0.62]]);
+    land([[0.81,0.56],[0.83,0.57],[0.83,0.62],[0.81,0.61]]);
+    // Australia & New Zealand
+    land([
+      [0.77,0.70],[0.83,0.67],[0.89,0.68],[0.91,0.75],[0.88,0.81],[0.82,0.80],
+      [0.77,0.78],[0.76,0.74]
+    ]);
+    land([[0.93,0.82],[0.95,0.83],[0.94,0.87],[0.92,0.86]]);
+    // Antarctica icy continent (fully above bottom banner!)
+    land([[0.10,0.92],[0.26,0.88],[0.46,0.89],[0.62,0.87],[0.78,0.90],[0.90,0.93],[0.88,0.98],[0.12,0.98]], '#cce8f4', '#7ca7bf');
+    // Easter Island visible tiny volcanic dot
+    ctx.fillStyle = '#5ec47e';
+    ctx.beginPath();
+    ctx.arc(mapX(LOCATIONS[16].mx), mapY(LOCATIONS[16].my), 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1f5a38';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Route lines across completed & current destinations
+    ctx.strokeStyle = 'rgba(255,235,120,0.65)';
+    ctx.setLineDash([4, 3]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i <= toIdx; i++) {
+      const l = LOCATIONS[i];
+      if (i === 0) ctx.moveTo(mapX(l.mx), mapY(l.my));
+      else ctx.lineTo(mapX(l.mx), mapY(l.my));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Pins for all 17 locations
+    LOCATIONS.forEach((loc, i) => {
+      const px = mapX(loc.mx), py = mapY(loc.my);
+      const done = i < toIdx;
+      const curr = i === toIdx;
+      ctx.fillStyle = curr ? (Math.floor(time * 8) % 2 === 0 ? '#ff3b30' : '#fde047') : (done ? '#38bdf8' : '#e2e8f0');
+      ctx.beginPath();
+      ctx.arc(px, py, curr ? 4.5 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.stroke();
+    });
+
+    // Flying airplane interpolating from -> to
+    const a = LOCATIONS[Math.max(0, fromIdx)];
+    const b = LOCATIONS[toIdx];
+    const ax = mapX(a.mx), ay = mapY(a.my);
+    const bx = mapX(b.mx), by = mapY(b.my);
+    const t = Math.min(1, Math.max(0, progress));
+    const px = ax + (bx - ax) * t;
+    const py = ay + (by - ay) * t - Math.sin(t * Math.PI) * 16;
+    const ang = Math.atan2(by - ay, bx - ax);
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -3); ctx.lineTo(-7, 0); ctx.lineTo(-5, 3); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(-4, -8); ctx.lineTo(-6, -8); ctx.lineTo(-2, 0); ctx.lineTo(-6, 8); ctx.lineTo(-4, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+
+    // Header & footer destination banner
+    ctx.fillStyle = 'rgba(7,15,36,0.88)';
+    ctx.fillRect(0, 0, WORLD.W, 24);
+    ctx.fillRect(0, 210, WORLD.W, 30);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 10px monospace';
+    ctx.fillText('NEXT DESTINATION', WORLD.W / 2, 12);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(`STAGE ${b.num}: ${b.jp} (${b.country})`, WORLD.W / 2, 224);
+  }
+
+  // Grand Ending Scene: Jeep driving along Easter Island beach under starry sky!
+  function drawEnding(ctx, time, score, hiScore) {
+    // Draw Easter Island night background
+    Backgrounds.draw(ctx, LOCATIONS[16], 2, time);
+
+    // Coastal road strip
+    ctx.fillStyle = '#262b38';
+    ctx.fillRect(0, 180, WORLD.W, 32);
+    ctx.fillStyle = '#facc15';
+    for (let x = -((time * 70) % 28); x < WORLD.W; x += 28) {
+      ctx.fillRect(x, 195, 14, 2);
+    }
+
+    // Driving Jeep with two celebrating heroes!
+    const jx = 120 + Math.sin(time * 0.9) * 14;
+    const jy = 182 + Math.sin(time * 22) * 0.8;
+    ctx.save();
+    ctx.translate(jx, jy);
+    // Headlight beam
+    ctx.fillStyle = 'rgba(255,245,170,0.22)';
+    ctx.beginPath(); ctx.moveTo(30, -8); ctx.lineTo(120, -24); ctx.lineTo(120, 8); ctx.closePath(); ctx.fill();
+    // Body
+    ctx.fillStyle = '#e04236'; ctx.fillRect(-26, -16, 56, 14);
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(-26, -8, 56, 3);
+    // Roll bar & windshield
+    ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(8, -16); ctx.lineTo(12, -26); ctx.moveTo(-20, -16); ctx.lineTo(-20, -28); ctx.lineTo(-4, -28); ctx.stroke();
+    // Driver & friend waving
+    ctx.fillStyle = '#ffcf9e';
+    ctx.beginPath(); ctx.arc(0, -22, 4, 0, Math.PI * 2); ctx.arc(-14, -22, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e0312d'; ctx.fillRect(-4, -27, 8, 3);
+    ctx.fillStyle = '#2563eb'; ctx.fillRect(-18, -27, 8, 3);
+    // Wheels spinning
+    [-16, 18].forEach(wx => {
+      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(wx, -1, 7.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(wx, -1, 3.2, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+
+    // Confetti!
+    const cols = ['#facc15', '#f43f5e', '#38bdf8', '#4ade80', '#c084fc'];
+    for (let i = 0; i < 36; i++) {
+      const cx = (i * 37 + time * 18 + Math.sin(time * 2 + i) * 14) % WORLD.W;
+      const cy = (i * 23 + time * 32) % WORLD.H;
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.fillRect(cx, cy, 3, 2);
+    }
+
+    // Banner text
+    ctx.fillStyle = 'rgba(7,12,28,0.76)';
+    ctx.fillRect(0, 208, WORLD.W, 32);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 13px monospace';
+    ctx.fillText('CONGRATULATIONS! ALL 50 STAGES CLEAR!', WORLD.W / 2, 26);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 9px monospace';
+    ctx.fillText(`FINAL SCORE ${String(score).padStart(7,'0')}   HI-SCORE ${String(hiScore).padStart(7,'0')}`, WORLD.W / 2, 224);
+  }
+
+  return {
+    drawFrame, drawBlock, drawLadder, drawBalloon,
+    drawPlayer, drawWire, drawItem, drawEnemy,
+    drawHud, drawWorldMap, drawEnding
+  };
+})();
+
+
+// === 05_engine.js ===
+/* === 05_engine.js: Core Game Engine, Physics, Touch Swipe/Tap & Flow === */
+
+const Game = (() => {
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const SCALE = 2; // 768x480 crisp internal backing buffer
+  canvas.width = WORLD.W * SCALE;
+  canvas.height = WORLD.H * SCALE;
+
+  // Balloon physics constants (calibrated to 1989 arcade feel)
+  const G = 320;
+  const BALL_TIME_SCALE = 0.75; // 75% balloon movement speed (preserves exact bounce arc & height)
+  const BALL_RAD = [5.5, 10, 16, 24];
+  const BALL_BOUNCE_H = [58, 92, 126, 158];
+  const BALL_SPEED_X = [74, 67, 61, 55];
+  const BALL_SCORE = [200, 150, 100, 50];
+  const FRUIT_SCORES = [500, 1000, 2000, 4000, 8000, 16000, 32000, 48000, 50000];
+  const WEAPON_DROP_POOL = ['double', 'power', 'vulcan'];
+  const AID_DROP_POOL = ['clock', 'hourglass', 'dynamite', 'shield', 'fruit'];
+
+  // Game state
+  let mode = 'title'; // 'title' | 'map' | 'ready' | 'play' | 'clear' | 'hurt' | 'gameover' | 'ending'
+  let paused = false;
+  let animTime = 0;
+  let modeTimer = 0;
+  let lastFrame = 0;
+
+  let stageIdx = 0;
+  let prevLocIdx = 0;
+  let score = 0;
+  let hiScore = 10000;
+  let nextOneUp = 50000;
+  let maxUnlocked = 0;
+  let lives = 3;
+  let continues = 3;
+  let continueCount = 9;
+  let continueTick = 0;
+  let weapon = 'single'; // 'single' | 'double' | 'power' | 'vulcan'
+  let fruitChain = 0;
+  let timeLeft = 100;
+  let timeWarned = false;
+  let freezeTimer = 0;
+  let slowTimer = 0;
+  let tickTimer = 0;
+  let enemySpawnTimer = 0;
+  let fruitSpawnTimer = 0;
+  let shakeTimer = 0;
+  let flashTimer = 0;
+  let vulcanCooldown = 0;
+  let popsSinceDrop = 0;
+
+  let balls = [];
+  let blocks = [];
+  let ladders = [];
+  let wires = [];
+  let items = [];
+  let enemies = [];
+  let particles = [];
+  let popups = [];
+
+  const player = {
+    x: 192, y: WORLD.FLOOR, vx: 0, vy: 0,
+    facing: 1, climbing: false,
+    shootTimer: 0, stunTimer: 0, invuln: 0, shield: false
+  };
+
+  // Load saved records
+  try {
+    hiScore = Math.max(10000, parseInt(localStorage.getItem('pw_hiscore') || '10000', 10) || 10000);
+    maxUnlocked = Math.min(STAGES.length - 1, Math.max(0, parseInt(localStorage.getItem('pw_unlocked') || '0', 10) || 0));
+  } catch (_) {}
+
+  function saveRecords() {
+    try {
+      localStorage.setItem('pw_hiscore', String(hiScore));
+      localStorage.setItem('pw_unlocked', String(maxUnlocked));
+    } catch (_) {}
+  }
+
+  function addScore(pts, px, py) {
+    score += pts;
+    if (score > hiScore) hiScore = score;
+    if (score >= nextOneUp) {
+      lives = Math.min(9, lives + 1);
+      nextOneUp += 100000;
+      Sound.playOneUp();
+      spawnPopup(player.x, player.y - 34, '1UP!', '#4ade80');
+    }
+    if (px !== undefined && py !== undefined) {
+      spawnPopup(px, py, String(pts), '#fef08a');
+    }
+  }
+
+  function spawnPopup(x, y, text, color = '#ffffff') {
+    popups.push({ x, y, text, color, life: 0.9, vy: -26 });
+  }
+
+  function spawnBurst(x, y, color, count = 10, speed = 85) {
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const sp = speed * (0.45 + Math.random() * 0.7);
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 20,
+        life: 0.28 + Math.random() * 0.24,
+        maxLife: 0.52,
+        r: 1.8 + Math.random() * 2.2,
+        color
+      });
+    }
+  }
+
+  // Ball constructor
+  function makeBall(x, y, size, dir, color, vyOverride = null) {
+    const stageSpeedBoost = 1 + Math.min(0.24, (stageIdx / 50) * 0.24);
+    const r = BALL_RAD[size];
+    const bounceV = Math.sqrt(2 * G * Math.max(40, BALL_BOUNCE_H[size]));
+    return {
+      x, y, r, size,
+      vx: dir * BALL_SPEED_X[size] * stageSpeedBoost,
+      vy: vyOverride !== null ? vyOverride : -bounceV * 0.42,
+      color: color || STAGES[stageIdx].ballColorDefault,
+      squash: 0,
+      grace: 0.08 // prevents same-frame double split
+    };
+  }
+
+  function loadStage(idx, showMap = false) {
+    const prevStage = STAGES[stageIdx];
+    prevLocIdx = prevStage ? prevStage.locIndex : 0;
+    stageIdx = Math.max(0, Math.min(STAGES.length - 1, idx));
+    const st = STAGES[stageIdx];
+
+    if (stageIdx > maxUnlocked) {
+      maxUnlocked = stageIdx;
+      saveRecords();
+    }
+
+    balls = st.balls.map(b => makeBall(b.x, b.y, b.size, b.dir, b.color));
+    blocks = st.blocks.map(k => ({ ...k, flash: 0, alive: true }));
+    ladders = st.ladders.map(l => ({ ...l }));
+    wires = [];
+    items = [];
+    enemies = [];
+    particles = [];
+    popups = [];
+
+    player.x = st.playerX;
+    player.y = WORLD.FLOOR;
+    player.vx = 0;
+    player.vy = 0;
+    player.climbing = false;
+    player.facing = 1;
+    player.shootTimer = 0;
+    player.stunTimer = 0;
+    player.invuln = 1.1;
+
+    timeLeft = st.timeLimit;
+    timeWarned = false;
+    freezeTimer = 0;
+    slowTimer = 0;
+    tickTimer = 0;
+    enemySpawnTimer = st.enemyRate > 0 ? st.enemyRate * 0.65 : 9999;
+    fruitSpawnTimer = 18 + Math.random() * 10;
+    popsSinceDrop = 0;
+
+    updateOverlayUI();
+
+    if (showMap && (st.subStage === 1 || stageIdx === 0)) {
+      mode = 'map';
+      modeTimer = 2.4;
+      Sound.stopBgm();
+      Sound.playPlane();
+    } else {
+      mode = 'ready';
+      modeTimer = 1.5;
+      Sound.startBgm(st.loc.bgm, false);
+    }
+  }
+
+  function startNewGame(startIdx = 0) {
+    Sound.ensure();
+    Sound.playUiClick();
+    score = 0;
+    nextOneUp = 50000;
+    lives = 3;
+    continues = 3;
+    weapon = 'single';
+    fruitChain = 0;
+    player.shield = false;
+    paused = false;
+    prevLocIdx = Math.max(0, STAGES[startIdx].locIndex - 1);
+    hideAllModals();
+    tryFullscreenLandscape();
+    loadStage(startIdx, true);
+  }
+
+  function tryFullscreenLandscape() {
+    const el = document.documentElement;
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) {
+        try {
+          const p = req.call(el);
+          if (p && p.catch) p.catch(() => {});
+        } catch (_) {}
+      }
+    }
+    if (typeof screen !== 'undefined' && screen.orientation && screen.orientation.lock) {
+      try {
+        const p = screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) {}
+    }
+    setTimeout(updateOrientationLayout, 120);
+  }
+
+  // === Automatic Fullscreen Landscape Rotation & Safe-Area Layout ===
+  const stageRoot = document.getElementById('stageRoot');
+  const safeProbe = document.getElementById('safeProbe');
+  const toastEl = document.getElementById('toast');
+  let toastTimer = 0;
+  // User preference when viewport is portrait: 90 (auto default), -90 (flipped), or 0 (unrotated)
+  let portraitPref = 90;
+  let viewRotation = 0; // actual applied rotation: 0, 90, or -90
+  let logicalW = window.innerWidth;
+  let logicalH = window.innerHeight;
+
+  function showToast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+  }
+
+  function getViewportSize() {
+    const vv = window.visualViewport;
+    const w = Math.max(1, Math.round((vv && vv.width) ? vv.width : window.innerWidth));
+    const h = Math.max(1, Math.round((vv && vv.height) ? vv.height : window.innerHeight));
+    return { w, h };
+  }
+
+  function getPhysicalSafeInsets() {
+    if (!safeProbe) return { t: 0, r: 0, b: 0, l: 0 };
+    const cs = getComputedStyle(safeProbe);
+    return {
+      t: parseFloat(cs.paddingTop) || 0,
+      r: parseFloat(cs.paddingRight) || 0,
+      b: parseFloat(cs.paddingBottom) || 0,
+      l: parseFloat(cs.paddingLeft) || 0
+    };
+  }
+
+  function updateOrientationLayout() {
+    const { w: vw, h: vh } = getViewportSize();
+    const isPortrait = vh > vw;
+    const phys = getPhysicalSafeInsets();
+
+    viewRotation = isPortrait ? portraitPref : 0;
+    const rotated = viewRotation !== 0;
+    logicalW = rotated ? vh : vw;
+    logicalH = rotated ? vw : vh;
+
+    // Map physical safe-area insets into rotated logical coordinates
+    let st = phys.t, sr = phys.r, sb = phys.b, sl = phys.l;
+    if (viewRotation === 90) {
+      st = phys.r; sr = phys.b; sb = phys.l; sl = phys.t;
+    } else if (viewRotation === -90) {
+      st = phys.l; sr = phys.t; sb = phys.r; sl = phys.b;
+    }
+
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--lw', `${logicalW}px`);
+    rootStyle.setProperty('--lh', `${logicalH}px`);
+    rootStyle.setProperty('--safe-t', `${st}px`);
+    rootStyle.setProperty('--safe-r', `${sr}px`);
+    rootStyle.setProperty('--safe-b', `${sb}px`);
+    rootStyle.setProperty('--safe-l', `${sl}px`);
+
+    if (stageRoot) {
+      stageRoot.classList.toggle('rot-90', viewRotation === 90);
+      stageRoot.classList.toggle('rot-neg90', viewRotation === -90);
+    }
+
+    // Fit 16:10 arcade canvas snugly inside safe-area bounds
+    const availW = Math.max(100, logicalW - sl - sr);
+    const availH = Math.max(100, logicalH - st - sb);
+    const cw = Math.min(availW, availH * 1.6);
+    const ch = cw / 1.6;
+    rootStyle.setProperty('--cw', `${cw.toFixed(1)}px`);
+    rootStyle.setProperty('--ch', `${ch.toFixed(1)}px`);
+
+    // Place SHOT button cleanly in the right letterbox on wide screens, or lifted above the HUD bar otherwise
+    const isCoarse = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || rotated;
+    const fireSize = isCoarse ? 66 : 54;
+    const canvasRightGap = sr + (availW - cw) / 2;
+    const canvasBottomGap = sb + (availH - ch) / 2;
+    let fireRight, fireBottom;
+    if (canvasRightGap >= fireSize + 12) {
+      // Plenty of room in right letterbox — never covers the playfield!
+      fireRight = Math.max(sr + 8, (canvasRightGap - fireSize) / 2);
+      fireBottom = Math.max(sb + 14, canvasBottomGap + ch * 0.14);
+    } else {
+      // Narrow side margins — lift above the bottom HUD bar (32 / 240 = 13.33%) so TIME is never covered
+      fireRight = Math.max(sr + 12, canvasRightGap + 12);
+      fireBottom = canvasBottomGap + ch * (35 / 240) + 8;
+    }
+    rootStyle.setProperty('--fire-size', `${fireSize}px`);
+    rootStyle.setProperty('--fire-right', `${fireRight.toFixed(1)}px`);
+    rootStyle.setProperty('--fire-bottom', `${fireBottom.toFixed(1)}px`);
+
+    const rotBtn = document.getElementById('rotBtn');
+    if (rotBtn) {
+      rotBtn.classList.toggle('hidden', !isPortrait);
+    }
+
+    // Clear stale swipe anchor if screen rotated mid-gesture
+    if (activeMovePtr !== null) {
+      activeMovePtr = null;
+      touchMoveDir = 0;
+      touchClimbDir = 0;
+      swipeHint.active = false;
+      touches.clear();
+    }
+  }
+
+  // === Controls: Smart-Follow Swipe Move + Instant Multi-Touch Tap Shot + Keyboard ===
+  const keys = new Set();
+  const touches = new Map(); // pointerId -> { startX, startY, anchorX, anchorY, curX, curY, startTime, moved, isFire }
+  let activeMovePtr = null;
+  let fireHeldPtr = null;
+  let touchMoveDir = 0;     // -1..1
+  let touchClimbDir = 0;    // -1, 0, 1
+  const swipeHint = { active: false, ax: 0, ay: 0, cx: 0, cy: 0 };
+
+  function toLogical(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    const nx = (clientX - r.left) / Math.max(1, r.width);
+    const ny = (clientY - r.top) / Math.max(1, r.height);
+    if (viewRotation === 90) {
+      return { x: ny * WORLD.W, y: (1 - nx) * WORLD.H };
+    }
+    if (viewRotation === -90) {
+      return { x: (1 - ny) * WORLD.W, y: nx * WORLD.H };
+    }
+    return {
+      x: nx * WORLD.W,
+      y: ny * WORLD.H
+    };
+  }
+
+  function isFireZone(lp) {
+    return lp.x > WORLD.W * 0.72 && lp.y > WORLD.H * 0.52;
+  }
+
+  function triggerShot() {
+    if (paused) return;
+    if (mode === 'map') {
+      modeTimer = 0.01;
+      return;
+    }
+    if (mode !== 'play') return;
+    if (player.stunTimer > 0) return;
+
+    // Power wire rapid-press shortens stuck lifetime (classic Pang mechanic!)
+    const stuckPower = wires.find(w => w.kind === 'power' && w.stuck);
+    if (stuckPower) {
+      stuckPower.life = Math.min(stuckPower.life, 0.05);
+    }
+
+    if (weapon === 'vulcan') {
+      if (vulcanCooldown > 0) return;
+      if (wires.length >= 6) return;
+      wires.push({
+        kind: 'vulcan',
+        x: player.x,
+        yTop: player.y - 26,
+        yBottom: player.y - 14,
+        speed: 320,
+        stuck: false,
+        life: 1.5
+      });
+      vulcanCooldown = 0.14;
+      player.shootTimer = 0.16;
+      Sound.playShot(true);
+      return;
+    }
+
+    const maxWires = (weapon === 'double') ? 2 : 1;
+    if (wires.length >= maxWires) return;
+
+    wires.push({
+      kind: weapon === 'power' ? 'power' : 'single',
+      x: player.x,
+      yTop: player.y - 16,
+      yBottom: player.y,
+      speed: 245,
+      stuck: false,
+      life: weapon === 'power' ? 3.8 : 0.12
+    });
+    player.shootTimer = 0.2;
+    Sound.playShot(false);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    Sound.ensure();
+    if (mode === 'title' || mode === 'ending' || paused) return;
+    if (mode === 'map') {
+      modeTimer = 0.01;
+      return;
+    }
+    if (mode === 'gameover') return;
+
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    const now = performance.now();
+    const lp = toLogical(e.clientX, e.clientY);
+
+    // If already moving with one finger, ANY second finger fires immediately!
+    if (activeMovePtr !== null && activeMovePtr !== e.pointerId) {
+      touches.set(e.pointerId, {
+        startX: lp.x, startY: lp.y, anchorX: lp.x, anchorY: lp.y, curX: lp.x, curY: lp.y,
+        startTime: now, moved: false, isFire: true
+      });
+      fireHeldPtr = e.pointerId;
+      triggerShot();
+      return;
+    }
+
+    // Optional instant-fire tap on bottom-right corner
+    if (isFireZone(lp)) {
+      touches.set(e.pointerId, {
+        startX: lp.x, startY: lp.y, anchorX: lp.x, anchorY: lp.y, curX: lp.x, curY: lp.y,
+        startTime: now, moved: false, isFire: true
+      });
+      fireHeldPtr = e.pointerId;
+      triggerShot();
+      return;
+    }
+
+    // First finger: smart-follow swipe OR quick tap to shoot
+    activeMovePtr = e.pointerId;
+    touches.set(e.pointerId, {
+      startX: lp.x, startY: lp.y, anchorX: lp.x, anchorY: lp.y, curX: lp.x, curY: lp.y,
+      startTime: now, moved: false, isFire: false
+    });
+    swipeHint.active = false;
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const t = touches.get(e.pointerId);
+    if (!t || t.isFire) return;
+    e.preventDefault();
+    const lp = toLogical(e.clientX, e.clientY);
+    t.curX = lp.x;
+    t.curY = lp.y;
+
+    const totalDist = Math.hypot(lp.x - t.startX, lp.y - t.startY);
+    if (totalDist > 7) {
+      t.moved = true;
+    }
+
+    // Smart-follow anchor for ultra-responsive left/right direction changes!
+    const dx = lp.x - t.anchorX;
+    const dy = lp.y - t.anchorY;
+    const maxLeash = 26;
+    if (Math.abs(dx) > maxLeash) {
+      t.anchorX = lp.x - Math.sign(dx) * maxLeash;
+    }
+    if (Math.abs(dy) > maxLeash) {
+      t.anchorY = lp.y - Math.sign(dy) * maxLeash;
+    }
+
+    const dead = 4.5;
+    if (Math.abs(dx) > dead) {
+      touchMoveDir = Math.max(-1, Math.min(1, dx / 18));
+    } else {
+      touchMoveDir = 0;
+    }
+    if (Math.abs(dy) > 10) {
+      touchClimbDir = dy < 0 ? -1 : 1;
+    } else {
+      touchClimbDir = 0;
+    }
+
+    if (t.moved) {
+      swipeHint.active = true;
+      swipeHint.ax = t.anchorX;
+      swipeHint.ay = t.anchorY;
+      swipeHint.cx = lp.x;
+      swipeHint.cy = lp.y;
+    }
+  });
+
+  function endPointer(e) {
+    const t = touches.get(e.pointerId);
+    if (!t) return;
+    const elapsed = performance.now() - t.startTime;
+    // Quick tap anywhere = instant shot!
+    if (!t.isFire && !t.moved && elapsed < 290) {
+      triggerShot();
+    }
+    if (e.pointerId === activeMovePtr) {
+      activeMovePtr = null;
+      touchMoveDir = 0;
+      touchClimbDir = 0;
+      swipeHint.active = false;
+    }
+    if (e.pointerId === fireHeldPtr) {
+      fireHeldPtr = null;
+    }
+    touches.delete(e.pointerId);
+  }
+
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  window.addEventListener('keydown', (e) => {
+    if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space',' '].includes(e.key)) e.preventDefault();
+    const k = e.key.toLowerCase();
+    if (k === 'p' || k === 'escape') {
+      if (mode === 'play' || mode === 'ready') togglePause();
+      return;
+    }
+    if (!keys.has(k)) {
+      keys.add(k);
+      if (k === ' ' || k === 'z' || k === 'j' || k === 'enter') {
+        Sound.ensure();
+        if (mode === 'play' || mode === 'map') triggerShot();
+      }
+    }
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+  // === Collision Helpers ===
+  function circleRectHit(cx, cy, r, rx, ry, rw, rh) {
+    const nx = Math.max(rx, Math.min(cx, rx + rw));
+    const ny = Math.max(ry, Math.min(cy, ry + rh));
+    const dx = cx - nx, dy = cy - ny;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function spawnItemAt(x, y, forcedType = null) {
+    let type = forcedType;
+    if (!type) {
+      const r = Math.random();
+      if (r < 0.42) type = WEAPON_DROP_POOL[Math.floor(Math.random() * WEAPON_DROP_POOL.length)];
+      else if (r < 0.85) type = AID_DROP_POOL[Math.floor(Math.random() * AID_DROP_POOL.length)];
+      else type = 'cake';
+    }
+    items.push({
+      type,
+      x: Math.max(WORLD.LEFT + 10, Math.min(WORLD.RIGHT - 10, x)),
+      y,
+      vy: -35,
+      landed: false,
+      life: 9.5
+    });
+    Sound.playItemSpawn();
+  }
+
+  function popBalloon(index, byPlayer = true) {
+    const b = balls[index];
+    if (!b) return;
+    balls.splice(index, 1);
+
+    const palColor = ({ red: '#ff6b6b', blue: '#60a5fa', green: '#4ade80', gold: '#fde047', ice: '#a5f3fc', purple: '#c084fc' })[b.color] || '#ffffff';
+    spawnBurst(b.x, b.y, palColor, 10 + b.size * 3, 70 + b.size * 15);
+    Sound.playPop(b.size);
+
+    if (byPlayer) {
+      addScore(BALL_SCORE[b.size] || 100, b.x, b.y);
+      popsSinceDrop++;
+      // Arcade-like generous weapon/aid drop rhythm
+      if (popsSinceDrop >= 4 && Math.random() < 0.45 && items.length < 3) {
+        popsSinceDrop = 0;
+        spawnItemAt(b.x, b.y);
+      }
+    }
+
+    if (b.size > 0) {
+      const ns = b.size - 1;
+      const popVy = -112 - (3 - ns) * 8;
+      const b1 = makeBall(b.x - 5, b.y, ns, -1, b.color, popVy);
+      const b2 = makeBall(b.x + 5, b.y, ns, 1, b.color, popVy);
+      balls.push(b1, b2);
+    }
+  }
+
+  function triggerDynamite() {
+    Sound.playDynamite();
+    shakeTimer = 0.45;
+    flashTimer = 0.25;
+    // Recursively split all balloons down to smallest size (0)!
+    const nextBalls = [];
+    balls.forEach(b => {
+      spawnBurst(b.x, b.y, '#fde047', 6, 65);
+      if (b.size === 0) {
+        nextBalls.push(b);
+      } else {
+        const copies = Math.pow(2, b.size);
+        const cap = Math.min(copies, 8);
+        for (let i = 0; i < cap; i++) {
+          const ox = ((i / (cap - 1 || 1)) - 0.5) * 28;
+          const dir = i % 2 === 0 ? -1 : 1;
+          nextBalls.push(makeBall(
+            Math.max(WORLD.LEFT + 8, Math.min(WORLD.RIGHT - 8, b.x + ox)),
+            Math.min(WORLD.FLOOR - 14, b.y),
+            0, dir, b.color, -120 - (i % 3) * 18
+          ));
+        }
+      }
+    });
+    // Keep total manageable on mobile while staying super exciting!
+    balls = nextBalls.slice(0, 28);
+    spawnPopup(WORLD.W / 2, 70, 'DYNAMITE!', '#ff9800');
+  }
+
+  function spawnEnemy() {
+    const st = STAGES[stageIdx];
+    const baseType = st.loc.enemy;
+    let type = baseType;
+    if (baseType === 'all') {
+      const pool = ['crab', 'hermit', 'owl', 'bird'];
+      type = pool[Math.floor(Math.random() * pool.length)];
+    }
+    const fromLeft = Math.random() < 0.5;
+    if (type === 'crab' || type === 'hermit') {
+      enemies.push({
+        type,
+        x: fromLeft ? WORLD.LEFT + 6 : WORLD.RIGHT - 6,
+        y: WORLD.FLOOR - 6,
+        vx: fromLeft ? 48 : -48,
+        vy: 0,
+        hp: 1
+      });
+    } else if (type === 'owl') {
+      enemies.push({
+        type,
+        x: fromLeft ? WORLD.LEFT - 8 : WORLD.RIGHT + 8,
+        y: 36 + Math.random() * 68,
+        vx: fromLeft ? 62 : -62,
+        vy: 0,
+        hp: 1
+      });
+    } else {
+      enemies.push({
+        type: 'bird',
+        x: fromLeft ? WORLD.LEFT - 8 : WORLD.RIGHT + 8,
+        y: 44 + Math.random() * 48,
+        vx: fromLeft ? 78 : -78,
+        vy: 0,
+        phase: Math.random() * 6,
+        hp: 1
+      });
+    }
+  }
+
+  function collectItem(it) {
+    const x = it.x, y = it.y;
+    switch (it.type) {
+      case 'double':
+        weapon = 'double';
+        Sound.playItemGet(true);
+        spawnPopup(x, y - 8, 'DOUBLE WIRE', '#2dd4bf');
+        break;
+      case 'power':
+        weapon = 'power';
+        Sound.playItemGet(true);
+        spawnPopup(x, y - 8, 'POWER WIRE', '#facc15');
+        break;
+      case 'vulcan':
+        weapon = 'vulcan';
+        Sound.playItemGet(true);
+        spawnPopup(x, y - 8, 'VULCAN GUN', '#fb923c');
+        break;
+      case 'clock':
+        freezeTimer = 5.5;
+        Sound.playItemGet(false);
+        spawnPopup(x, y - 8, 'STOP!', '#38bdf8');
+        break;
+      case 'hourglass':
+        slowTimer = 8.0;
+        Sound.playItemGet(false);
+        spawnPopup(x, y - 8, 'SLOW!', '#a78bfa');
+        break;
+      case 'dynamite':
+        triggerDynamite();
+        break;
+      case 'shield':
+        player.shield = true;
+        Sound.playItemGet(false);
+        spawnPopup(x, y - 8, 'SHIELD!', '#38bdf8');
+        break;
+      case '1up':
+        lives = Math.min(9, lives + 1);
+        Sound.playOneUp();
+        spawnPopup(x, y - 8, '1UP!', '#4ade80');
+        break;
+      case 'cake':
+      case 'fruit': {
+        const pts = FRUIT_SCORES[Math.min(fruitChain, FRUIT_SCORES.length - 1)];
+        fruitChain++;
+        addScore(pts, x, y - 8);
+        Sound.playItemGet(false);
+        break;
+      }
+    }
+  }
+
+  function playerHurt() {
+    if (player.invuln > 0) return;
+    if (player.shield) {
+      player.shield = false;
+      player.invuln = 1.6;
+      shakeTimer = 0.25;
+      spawnBurst(player.x, player.y - 14, '#38bdf8', 14, 95);
+      Sound.playShieldBreak();
+      return;
+    }
+    mode = 'hurt';
+    modeTimer = 1.6;
+    shakeTimer = 0.35;
+    Sound.playHurt();
+    spawnBurst(player.x, player.y - 14, '#f87171', 18, 110);
+  }
+
+  // === Update Loop ===
+  function update(dt) {
+    animTime += dt;
+    if (paused) return;
+
+    if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
+    if (flashTimer > 0) flashTimer = Math.max(0, flashTimer - dt);
+
+    // Title screen live bouncing balloon attract demo!
+    if (mode === 'title') {
+      updateTitleDemo(dt);
+      return;
+    }
+
+    if (mode === 'map') {
+      modeTimer -= dt;
+      if (modeTimer <= 0) {
+        const st = STAGES[stageIdx];
+        mode = 'ready';
+        modeTimer = 1.5;
+        Sound.startBgm(st.loc.bgm, false);
+      }
+      return;
+    }
+
+    if (mode === 'ready') {
+      modeTimer -= dt;
+      if (modeTimer <= 0) {
+        mode = 'play';
+      }
+      return;
+    }
+
+    if (mode === 'hurt') {
+      modeTimer -= dt;
+      updateParticles(dt);
+      if (modeTimer <= 0) {
+        lives--;
+        weapon = 'single';
+        if (lives <= 0) {
+          mode = 'gameover';
+          continueCount = 9;
+          continueTick = 0;
+          saveRecords();
+          showGameOverModal();
+        } else {
+          loadStage(stageIdx, false);
+        }
+      }
+      return;
+    }
+
+    if (mode === 'clear') {
+      modeTimer -= dt;
+      updateParticles(dt);
+      if (modeTimer <= 0) {
+        if (stageIdx + 1 >= STAGES.length) {
+          mode = 'ending';
+          saveRecords();
+          Sound.playEndingFanfare();
+          showEndingOverlay();
+        } else {
+          const nextSt = STAGES[stageIdx + 1];
+          const sameLoc = nextSt.locIndex === STAGES[stageIdx].locIndex;
+          loadStage(stageIdx + 1, !sameLoc);
+        }
+      }
+      return;
+    }
+
+    if (mode === 'gameover') {
+      if (continues > 0) {
+        continueTick += dt;
+        if (continueTick >= 1.0) {
+          continueTick = 0;
+          continueCount--;
+          updateContinueDisplay();
+          if (continueCount <= 0) {
+            hideContinueBtn();
+          }
+        }
+      }
+      return;
+    }
+
+    if (mode === 'ending') {
+      return;
+    }
+
+    // === ACTIVE PLAY ===
+    const st = STAGES[stageIdx];
+
+    // Timers
+    if (vulcanCooldown > 0) vulcanCooldown -= dt;
+    if (player.invuln > 0) player.invuln -= dt;
+    if (player.shootTimer > 0) player.shootTimer -= dt;
+    if (player.stunTimer > 0) player.stunTimer -= dt;
+
+    // Vulcan auto-fire when holding fire touch or space
+    if (weapon === 'vulcan' && (fireHeldPtr !== null || keys.has(' ') || keys.has('z'))) {
+      triggerShot();
+    }
+
+    // Countdown clock
+    timeLeft -= dt;
+    if (timeLeft <= 15 && !timeWarned) {
+      timeWarned = true;
+      Sound.playTimeWarn();
+      Sound.startBgm(st.loc.bgm, true);
+    }
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      playerHurt();
+      return;
+    }
+
+    // Freeze / Slow timers
+    if (freezeTimer > 0) {
+      freezeTimer = Math.max(0, freezeTimer - dt);
+      tickTimer -= dt;
+      if (tickTimer <= 0) {
+        tickTimer = freezeTimer < 1.5 ? 0.22 : 0.45;
+        Sound.playTick();
+      }
+    }
+    if (slowTimer > 0) slowTimer = Math.max(0, slowTimer - dt);
+
+    // Periodic bonus fruit drop
+    fruitSpawnTimer -= dt;
+    if (fruitSpawnTimer <= 0) {
+      fruitSpawnTimer = 20 + Math.random() * 14;
+      spawnItemAt(WORLD.LEFT + 28 + Math.random() * 312, WORLD.TOP + 12, 'fruit');
+    }
+
+    // Periodic hazard animal spawns
+    if (st.enemyRate > 0 && enemies.length < 2) {
+      enemySpawnTimer -= dt;
+      if (enemySpawnTimer <= 0) {
+        enemySpawnTimer = st.enemyRate;
+        spawnEnemy();
+      }
+    }
+
+    // === Player Movement (Keyboard + Smart Swipe) ===
+    let moveX = touchMoveDir;
+    let climbY = touchClimbDir;
+    if (keys.has('arrowleft') || keys.has('a')) moveX = -1;
+    if (keys.has('arrowright') || keys.has('d')) moveX = 1;
+    if (keys.has('arrowup') || keys.has('w')) climbY = -1;
+    if (keys.has('arrowdown') || keys.has('s')) climbY = 1;
+
+    // Ladder detection
+    const nearLad = ladders.find(l => player.x >= l.x - 4 && player.x <= l.x + l.w + 4 && player.y >= l.y - 2 && player.y <= l.y + l.h + 4);
+    if (nearLad && (climbY < 0 && player.y > nearLad.y) || (nearLad && climbY > 0 && player.y < nearLad.y + nearLad.h)) {
+      player.climbing = true;
+      player.x += (nearLad.x + nearLad.w / 2 - player.x) * Math.min(1, dt * 14);
+      player.y += climbY * 82 * dt;
+      player.y = Math.max(nearLad.y, Math.min(nearLad.y + nearLad.h, player.y));
+      player.vx = 0;
+    } else if (player.climbing) {
+      // Check if standing at top of ladder platform or floor
+      if (!nearLad || player.y >= nearLad.y + nearLad.h - 1) {
+        player.climbing = false;
+      } else if (Math.abs(moveX) > 0.25 && player.y <= nearLad.y + 4) {
+        player.climbing = false;
+        player.y = nearLad.y;
+      }
+    }
+
+    if (!player.climbing) {
+      const speed = 138;
+      player.vx = moveX * speed;
+      if (Math.abs(moveX) > 0.08) player.facing = moveX > 0 ? 1 : -1;
+      player.x += player.vx * dt;
+
+      // Support check: stand on solid/break blocks or floor
+      let groundY = WORLD.FLOOR;
+      for (const k of blocks) {
+        if (!k.alive || k.kind === 'hidden') continue;
+        if (player.x + 5 > k.x && player.x - 5 < k.x + k.w && player.y <= k.y + 4) {
+          groundY = Math.min(groundY, k.y);
+        }
+      }
+      if (player.y < groundY) {
+        player.vy += 420 * dt;
+        player.y = Math.min(groundY, player.y + player.vy * dt);
+        if (player.y >= groundY) player.vy = 0;
+      } else {
+        player.y = groundY;
+        player.vy = 0;
+      }
+    }
+
+    // Clamp player within walls
+    player.x = Math.max(WORLD.LEFT + 8, Math.min(WORLD.RIGHT - 8, player.x));
+
+    // === Update Wires / Vulcan ===
+    for (let i = wires.length - 1; i >= 0; i--) {
+      const w = wires[i];
+      if (w.kind === 'vulcan') {
+        w.yTop -= w.speed * dt;
+        w.yBottom = w.yTop + 12;
+        if (w.yTop <= WORLD.TOP) { wires.splice(i, 1); continue; }
+      } else if (!w.stuck) {
+        w.yTop -= w.speed * dt;
+        if (w.yTop <= WORLD.TOP) {
+          w.yTop = WORLD.TOP;
+          if (w.kind === 'power') { w.stuck = true; Sound.playAnchor(); }
+          else { wires.splice(i, 1); continue; }
+        }
+      } else {
+        w.life -= dt;
+        if (w.life <= 0) { wires.splice(i, 1); continue; }
+      }
+
+      // Check wire vs Blocks
+      let hitBlock = false;
+      for (let bi = blocks.length - 1; bi >= 0; bi--) {
+        const k = blocks[bi];
+        if (!k.alive) continue;
+        if (w.x >= k.x - 2 && w.x <= k.x + k.w + 2 && w.yTop <= k.y + k.h && w.yBottom >= k.y) {
+          if (k.kind === 'solid') {
+            w.yTop = k.y + k.h;
+            if (w.kind === 'power' && !w.stuck) { w.stuck = true; Sound.playAnchor(); }
+            else if (w.kind !== 'power') { hitBlock = true; }
+          } else {
+            // Breakable or Hidden block!
+            k.alive = false;
+            Sound.playBlockBreak();
+            spawnBurst(k.x + k.w / 2, k.y + k.h / 2, k.kind === 'hidden' ? '#fde047' : st.loc.brick, 10, 75);
+            if (k.item) spawnItemAt(k.x + k.w / 2, k.y + k.h / 2, k.item);
+            else if (k.kind === 'break' && Math.random() < 0.35) spawnItemAt(k.x + k.w / 2, k.y + k.h / 2);
+            hitBlock = true;
+          }
+          break;
+        }
+      }
+      if (hitBlock) { wires.splice(i, 1); continue; }
+
+      // Check wire vs Balloons (vertical cable hits anywhere along its length!)
+      let hitBall = false;
+      for (let j = balls.length - 1; j >= 0; j--) {
+        const b = balls[j];
+        if (b.grace > 0) continue;
+        const clampedY = Math.max(w.yTop, Math.min(b.y, w.yBottom));
+        const dx = b.x - w.x;
+        const dy = b.y - clampedY;
+        if (dx * dx + dy * dy <= (b.r + 2.5) * (b.r + 2.5)) {
+          popBalloon(j, true);
+          hitBall = true;
+          break;
+        }
+      }
+      if (hitBall) { wires.splice(i, 1); continue; }
+
+      // Check wire vs Enemies
+      let hitEn = false;
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const en = enemies[j];
+        const clampedY = Math.max(w.yTop, Math.min(en.y, w.yBottom));
+        if (Math.hypot(en.x - w.x, en.y - clampedY) < 10) {
+          spawnBurst(en.x, en.y, '#fca5a5', 8, 65);
+          addScore(300, en.x, en.y);
+          Sound.playEnemyHit();
+          enemies.splice(j, 1);
+          hitEn = true;
+          break;
+        }
+      }
+      if (hitEn && w.kind !== 'power') { wires.splice(i, 1); continue; }
+    }
+
+    // === Update Balloons ===
+    const bScale = freezeTimer > 0 ? 0 : BALL_TIME_SCALE * (slowTimer > 0 ? 0.52 : 1);
+    const bdt = dt * bScale;
+    for (let i = 0; i < balls.length; i++) {
+      const b = balls[i];
+      if (b.grace > 0) b.grace = Math.max(0, b.grace - dt);
+      if (b.squash > 0) b.squash = Math.max(0, b.squash - dt * 5);
+
+      if (bdt > 0) {
+        b.vy += G * bdt;
+        b.x += b.vx * bdt;
+        b.y += b.vy * bdt;
+
+        // Walls
+        if (b.x - b.r < WORLD.LEFT) { b.x = WORLD.LEFT + b.r; b.vx = Math.abs(b.vx); }
+        if (b.x + b.r > WORLD.RIGHT) { b.x = WORLD.RIGHT - b.r; b.vx = -Math.abs(b.vx); }
+
+        // Ceiling
+        if (b.y - b.r < WORLD.TOP) { b.y = WORLD.TOP + b.r; b.vy = Math.abs(b.vy) * 0.65; }
+
+        // Floor (constant crisp arcade bounce height!)
+        if (b.y + b.r >= WORLD.FLOOR) {
+          b.y = WORLD.FLOOR - b.r;
+          b.vy = -Math.sqrt(2 * G * Math.max(40, BALL_BOUNCE_H[b.size]));
+          b.squash = 1;
+        }
+
+        // Solid & breakable blocks
+        for (const k of blocks) {
+          if (!k.alive || k.kind === 'hidden') continue;
+          if (circleRectHit(b.x, b.y, b.r, k.x, k.y, k.w, k.h)) {
+            const overlapL = (b.x + b.r) - k.x;
+            const overlapR = (k.x + k.w) - (b.x - b.r);
+            const overlapT = (b.y + b.r) - k.y;
+            const overlapB = (k.y + k.h) - (b.y - b.r);
+            const minO = Math.min(overlapL, overlapR, overlapT, overlapB);
+            if (minO === overlapT && b.vy >= 0) {
+              b.y = k.y - b.r;
+              b.vy = -Math.sqrt(2 * G * Math.max(38, BALL_BOUNCE_H[b.size] * 0.72));
+              b.squash = 0.7;
+            } else if (minO === overlapB && b.vy <= 0) {
+              b.y = k.y + k.h + b.r;
+              b.vy = Math.abs(b.vy) * 0.8 + 20;
+            } else if (minO === overlapL) {
+              b.x = k.x - b.r;
+              b.vx = -Math.abs(b.vx);
+            } else {
+              b.x = k.x + k.w + b.r;
+              b.vx = Math.abs(b.vx);
+            }
+          }
+        }
+      }
+
+      // Fair arcade hitbox vs player (slightly forgiving inner hitbox!)
+      if (player.invuln <= 0) {
+        const px = player.x;
+        const py = player.y - 13;
+        const dist = Math.hypot(b.x - px, b.y - py);
+        if (dist < b.r + 5.5) {
+          playerHurt();
+          return;
+        }
+      }
+    }
+
+    // === Update Items ===
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.life -= dt;
+      if (it.life <= 0) { items.splice(i, 1); continue; }
+      if (!it.landed) {
+        it.vy = Math.min(130, it.vy + 220 * dt);
+        it.y += it.vy * dt;
+        // Rest on floor or block top
+        if (it.y >= WORLD.FLOOR - 7) {
+          it.y = WORLD.FLOOR - 7;
+          it.landed = true;
+        } else {
+          for (const k of blocks) {
+            if (!k.alive || k.kind === 'hidden') continue;
+            if (it.x >= k.x && it.x <= k.x + k.w && it.y + 7 >= k.y && it.y - 4 <= k.y && it.vy > 0) {
+              it.y = k.y - 7;
+              it.landed = true;
+              break;
+            }
+          }
+        }
+      }
+      // Player pickup
+      if (Math.hypot(it.x - player.x, it.y - (player.y - 13)) < 16) {
+        collectItem(it);
+        items.splice(i, 1);
+      }
+    }
+
+    // === Update Hazard Enemies ===
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const en = enemies[i];
+      en.x += en.vx * dt;
+      if (en.type === 'bird') {
+        en.phase += dt * 4;
+        en.y += Math.sin(en.phase) * 32 * dt;
+      }
+      if (en.x < WORLD.LEFT - 18 || en.x > WORLD.RIGHT + 18) {
+        enemies.splice(i, 1);
+        continue;
+      }
+      // Crab can pop balloons (classic Pang feature!)
+      if (en.type === 'crab') {
+        for (let j = balls.length - 1; j >= 0; j--) {
+          if (Math.hypot(balls[j].x - en.x, balls[j].y - en.y) < balls[j].r + 7) {
+            popBalloon(j, false);
+            break;
+          }
+        }
+      }
+      // Touching enemy stuns player temporarily
+      if (player.invuln <= 0 && player.stunTimer <= 0) {
+        if (Math.hypot(en.x - player.x, en.y - (player.y - 13)) < 13) {
+          player.stunTimer = 1.1;
+          Sound.playStun();
+          spawnPopup(player.x, player.y - 34, 'STUN!', '#fb923c');
+          enemies.splice(i, 1);
+        }
+      }
+    }
+
+    updateParticles(dt);
+
+    // === Stage Clear Check! ===
+    if (balls.length === 0) {
+      const timeBonus = Math.ceil(timeLeft) * 100;
+      addScore(timeBonus);
+      spawnPopup(WORLD.W / 2, 74, 'STAGE CLEAR!', '#fde047');
+      spawnPopup(WORLD.W / 2, 92, `TIME BONUS +${timeBonus}`, '#4ade80');
+      Sound.playStageClear();
+      mode = 'clear';
+      modeTimer = 2.6;
+      saveRecords();
+    }
+  }
+
+  function updateParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.vy += 180 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const pp = popups[i];
+      pp.life -= dt;
+      pp.y += pp.vy * dt;
+      if (pp.life <= 0) popups.splice(i, 1);
+    }
+  }
+
+  // Title attract demo balloons
+  const demoBalls = [
+    { x: 100, y: 80, vx: 52, vy: 0, r: 22, color: 'red', size: 3, squash: 0 },
+    { x: 270, y: 95, vx: -58, vy: -20, r: 15, color: 'blue', size: 2, squash: 0 },
+    { x: 190, y: 120, vx: 64, vy: -40, r: 10, color: 'green', size: 1, squash: 0 }
+  ];
+  function updateTitleDemo(dt) {
+    const ddt = dt * BALL_TIME_SCALE;
+    demoBalls.forEach(b => {
+      b.vy += G * 0.85 * ddt;
+      b.x += b.vx * ddt;
+      b.y += b.vy * ddt;
+      if (b.squash > 0) b.squash = Math.max(0, b.squash - dt * 5);
+      if (b.x - b.r < WORLD.LEFT) { b.x = WORLD.LEFT + b.r; b.vx = Math.abs(b.vx); }
+      if (b.x + b.r > WORLD.RIGHT) { b.x = WORLD.RIGHT - b.r; b.vx = -Math.abs(b.vx); }
+      if (b.y + b.r >= WORLD.FLOOR) {
+        b.y = WORLD.FLOOR - b.r;
+        b.vy = -Math.sqrt(2 * G * 0.85 * BALL_BOUNCE_H[b.size]);
+        b.squash = 1;
+      }
+    });
+  }
+
+  // === Render ===
+  function render() {
+    ctx.save();
+    ctx.scale(SCALE, SCALE);
+
+    // Screen shake on dynamite / hurt
+    if (shakeTimer > 0) {
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    }
+
+    const st = STAGES[stageIdx];
+
+    if (mode === 'title') {
+      // Cycle scenic Mt. Fuji / Paris / Egypt / Easter backdrop softly on title
+      const showcaseIdx = Math.floor(animTime / 5) % 5;
+      const showcaseLocs = [0, 7, 11, 15, 16];
+      const scLoc = LOCATIONS[showcaseLocs[showcaseIdx]];
+      const scTod = showcaseIdx === 4 ? 2 : (showcaseIdx === 2 ? 1 : 0);
+      Backgrounds.draw(ctx, scLoc, scTod, animTime);
+      Sprites.drawFrame(ctx, scLoc);
+      demoBalls.forEach(b => Sprites.drawBalloon(ctx, b, animTime, false));
+      // Ground strip hint
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(0, WORLD.HUD_Y, WORLD.W, 32);
+      ctx.restore();
+      return;
+    }
+
+    if (mode === 'map') {
+      const p = 1 - Math.max(0, modeTimer / 2.4);
+      Sprites.drawWorldMap(ctx, prevLocIdx, st.locIndex, p, animTime);
+      ctx.restore();
+      return;
+    }
+
+    if (mode === 'ending') {
+      Sprites.drawEnding(ctx, animTime, score, hiScore);
+      ctx.restore();
+      return;
+    }
+
+    // Active / Ready / Hurt / Clear / GameOver Gameplay Render
+    Backgrounds.draw(ctx, st.loc, st.timeOfDay, animTime);
+    ladders.forEach(l => Sprites.drawLadder(ctx, l));
+    blocks.forEach(k => { if (k.alive) Sprites.drawBlock(ctx, k, st.loc, animTime); });
+    wires.forEach(w => Sprites.drawWire(ctx, w, animTime));
+    items.forEach(it => Sprites.drawItem(ctx, it, animTime));
+    balls.forEach(b => Sprites.drawBalloon(ctx, b, animTime, freezeTimer > 0));
+    enemies.forEach(en => Sprites.drawEnemy(ctx, en, animTime));
+    if (mode !== 'hurt' || Math.floor(animTime * 20) % 2 === 0) {
+      Sprites.drawPlayer(ctx, player, animTime);
+    }
+
+    // Burst particles
+    particles.forEach(p => {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // Score/Status popups
+    popups.forEach(pp => {
+      ctx.globalAlpha = Math.min(1, pp.life * 2);
+      ctx.font = 'bold 8px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(pp.text, pp.x + 1, pp.y + 1);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, pp.x, pp.y);
+    });
+    ctx.globalAlpha = 1;
+
+    // Subtle visual swipe anchor indicator on mobile
+    if (swipeHint.active && mode === 'play') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(swipeHint.ax, swipeHint.ay, 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath(); ctx.arc(swipeHint.cx, swipeHint.cy, 7, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Stage border & HUD bar
+    Sprites.drawFrame(ctx, st.loc);
+    Sprites.drawHud(ctx, {
+      score, hiScore, lives, weapon, stage: st, timeLeft,
+      animTime, freezeTimer, slowTimer
+    });
+
+    // Ready banner!
+    if (mode === 'ready') {
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(0, 74, WORLD.W, 46);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`STAGE ${st.label}  ${st.loc.jp} [${st.timeName}]`, WORLD.W / 2, 89);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px monospace';
+      ctx.fillText('READY!', WORLD.W / 2, 108);
+    }
+
+    // Dynamite white flash
+    if (flashTimer > 0) {
+      ctx.fillStyle = `rgba(255,250,210,${Math.min(0.85, flashTimer * 3.2)})`;
+      ctx.fillRect(0, 0, WORLD.W, WORLD.H);
+    }
+
+    // Pause dim
+    if (paused) {
+      ctx.fillStyle = 'rgba(0,0,0,0.58)';
+      ctx.fillRect(0, 0, WORLD.W, WORLD.H);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 18px monospace';
+      ctx.fillText('PAUSED', WORLD.W / 2, WORLD.H / 2 - 12);
+    }
+
+    ctx.restore();
+  }
+
+  function loop(ts) {
+    if (!lastFrame) lastFrame = ts;
+    const dt = Math.min(0.05, Math.max(0, (ts - lastFrame) / 1000));
+    lastFrame = ts;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // === UI Overlay Integration ===
+  const titleOverlay = document.getElementById('titleOverlay');
+  const stageModal = document.getElementById('stageModal');
+  const pauseModal = document.getElementById('pauseModal');
+  const gameOverModal = document.getElementById('gameOverModal');
+  const endingOverlay = document.getElementById('endingOverlay');
+  const continueBtn = document.getElementById('continueBtn');
+  const continueTimerEl = document.getElementById('continueTimer');
+  const stageGrid = document.getElementById('stageGrid');
+
+  function hideAllModals() {
+    [titleOverlay, stageModal, pauseModal, gameOverModal, endingOverlay].forEach(el => {
+      if (el) el.classList.add('hidden');
+    });
+  }
+
+  function updateOverlayUI() {
+    const hiEl = document.getElementById('titleHi');
+    if (hiEl) hiEl.textContent = String(hiScore).padStart(7, '0');
+  }
+
+  function showGameOverModal() {
+    document.getElementById('goScore').textContent = String(score).padStart(7, '0');
+    document.getElementById('goStage').textContent = `${STAGES[stageIdx].label} ${STAGES[stageIdx].loc.jp}`;
+    if (continues > 0) {
+      continueBtn.classList.remove('hidden');
+      continueBtn.textContent = `CONTINUE (${continues})`;
+      continueTimerEl.textContent = String(continueCount);
+    } else {
+      continueBtn.classList.add('hidden');
+      continueTimerEl.textContent = '';
+    }
+    gameOverModal.classList.remove('hidden');
+  }
+
+  function updateContinueDisplay() {
+    if (continueTimerEl) continueTimerEl.textContent = String(continueCount);
+  }
+
+  function hideContinueBtn() {
+    if (continueBtn) continueBtn.classList.add('hidden');
+    if (continueTimerEl) continueTimerEl.textContent = '';
+  }
+
+  function showEndingOverlay() {
+    document.getElementById('endScore').textContent = String(score).padStart(7, '0');
+    endingOverlay.classList.remove('hidden');
+  }
+
+  function buildStageSelectGrid() {
+    stageGrid.innerHTML = '';
+    LOCATIONS.forEach(loc => {
+      const card = document.createElement('div');
+      card.className = 'loc-card';
+      const title = document.createElement('div');
+      title.className = 'loc-title';
+      title.textContent = `${loc.num}. ${loc.jp}`;
+      const btns = document.createElement('div');
+      btns.className = 'loc-btns';
+      STAGES.filter(s => s.locIndex === loc.num - 1).forEach(s => {
+        const b = document.createElement('button');
+        b.className = `st-btn tod-${s.timeOfDay}`;
+        b.textContent = `${s.label} ${s.timeName}`;
+        b.addEventListener('click', () => {
+          startNewGame(s.index);
+        });
+        btns.appendChild(b);
+      });
+      card.appendChild(title);
+      card.appendChild(btns);
+      stageGrid.appendChild(card);
+    });
+  }
+
+  function togglePause() {
+    if (mode !== 'play' && mode !== 'ready') return;
+    paused = !paused;
+    Sound.pauseBgm(paused);
+    pauseModal.classList.toggle('hidden', !paused);
+  }
+
+  function initUI() {
+    buildStageSelectGrid();
+    updateOverlayUI();
+
+    document.getElementById('startBtn').addEventListener('click', () => startNewGame(0));
+    document.getElementById('openStagesBtn').addEventListener('click', () => {
+      Sound.ensure(); Sound.playUiClick();
+      stageModal.classList.remove('hidden');
+    });
+    document.getElementById('closeStagesBtn').addEventListener('click', () => {
+      Sound.playUiClick();
+      stageModal.classList.add('hidden');
+    });
+    document.getElementById('pauseBtn').addEventListener('click', (e) => {
+      e.stopPropagation(); Sound.ensure(); Sound.playUiClick();
+      if (mode === 'play' || mode === 'ready') togglePause();
+      else {
+        const opening = stageModal.classList.contains('hidden');
+        stageModal.classList.toggle('hidden', !opening);
+      }
+    });
+    document.getElementById('resumeBtn').addEventListener('click', () => {
+      Sound.playUiClick(); togglePause();
+    });
+    document.getElementById('pauseStagesBtn').addEventListener('click', () => {
+      Sound.playUiClick(); paused = false; Sound.pauseBgm(false);
+      pauseModal.classList.add('hidden');
+      stageModal.classList.remove('hidden');
+    });
+    document.getElementById('pauseTitleBtn').addEventListener('click', () => {
+      Sound.playUiClick(); Sound.stopBgm();
+      paused = false; mode = 'title';
+      hideAllModals();
+      titleOverlay.classList.remove('hidden');
+      updateOverlayUI();
+    });
+    document.getElementById('continueBtn').addEventListener('click', () => {
+      if (continues <= 0) return;
+      Sound.ensure(); Sound.playUiClick();
+      continues--;
+      lives = 3;
+      weapon = 'single';
+      hideAllModals();
+      loadStage(stageIdx, false);
+    });
+    document.getElementById('goTitleBtn').addEventListener('click', () => {
+      Sound.playUiClick(); Sound.stopBgm();
+      mode = 'title';
+      hideAllModals();
+      titleOverlay.classList.remove('hidden');
+      updateOverlayUI();
+    });
+    document.getElementById('endTitleBtn').addEventListener('click', () => {
+      Sound.playUiClick(); Sound.stopBgm();
+      mode = 'title';
+      hideAllModals();
+      titleOverlay.classList.remove('hidden');
+      updateOverlayUI();
+    });
+
+    // Mute toggle
+    const muteBtn = document.getElementById('muteBtn');
+    const syncMute = () => { muteBtn.textContent = Sound.isMuted() ? '🔇' : '🔊'; };
+    syncMute();
+    muteBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); Sound.ensure(); Sound.toggleMute(); syncMute();
+    });
+
+    // Rotate orientation toggle button (visible on portrait viewports)
+    document.getElementById('rotBtn').addEventListener('click', (e) => {
+      e.stopPropagation(); Sound.ensure(); Sound.playUiClick();
+      if (portraitPref === 90) {
+        portraitPref = -90;
+        showToast('横画面（左向き）に切替');
+      } else if (portraitPref === -90) {
+        portraitPref = 0;
+        showToast('縦画面（回転なし）に切替');
+      } else {
+        portraitPref = 90;
+        showToast('横画面（右向き）に切替');
+      }
+      updateOrientationLayout();
+    });
+
+    // Fullscreen & Landscape lock button
+    document.getElementById('fsBtn').addEventListener('click', (e) => {
+      e.stopPropagation(); Sound.ensure(); Sound.playUiClick();
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fsEl) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) { try { const p = exit.call(document); if (p && p.catch) p.catch(() => {}); } catch (_) {} }
+      } else {
+        tryFullscreenLandscape();
+      }
+    });
+
+    // Sync layout on resize / orientation / visualViewport / fullscreen changes
+    window.addEventListener('resize', updateOrientationLayout);
+    window.addEventListener('orientationchange', () => setTimeout(updateOrientationLayout, 100));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', updateOrientationLayout);
+    }
+    document.addEventListener('fullscreenchange', () => setTimeout(updateOrientationLayout, 80));
+    document.addEventListener('webkitfullscreenchange', () => setTimeout(updateOrientationLayout, 80));
+    updateOrientationLayout();
+
+    // Touch fire corner visual pulse
+    const firePad = document.getElementById('firePad');
+    if (firePad) {
+      firePad.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        Sound.ensure();
+        fireHeldPtr = 'pad';
+        firePad.classList.add('active');
+        triggerShot();
+      });
+      const releasePad = () => {
+        if (fireHeldPtr === 'pad') fireHeldPtr = null;
+        firePad.classList.remove('active');
+      };
+      firePad.addEventListener('pointerup', releasePad);
+      firePad.addEventListener('pointercancel', releasePad);
+      firePad.addEventListener('pointerleave', releasePad);
+    }
+
+    // Start loop
+    requestAnimationFrame(loop);
+  }
+
+  // Verification / Inspection API
+  window.__PW__ = {
+    getStageCount: () => STAGES.length,
+    getLocationsCount: () => LOCATIONS.length,
+    getState: () => ({ mode, stageIdx, label: STAGES[stageIdx].label, score, lives, balls: balls.length, wires: wires.length, weapon, playerX: player.x, viewRotation, logicalW, logicalH }),
+    setPortraitPref: (deg) => { portraitPref = deg; updateOrientationLayout(); },
+    jumpStage: (idx) => {
+      hideAllModals();
+      paused = false;
+      loadStage(idx, false);
+      mode = 'play';
+      render();
+    },
+    showMap: (idx) => {
+      hideAllModals();
+      stageIdx = idx;
+      prevLocIdx = Math.max(0, STAGES[idx].locIndex - 1);
+      mode = 'map';
+      modeTimer = 1.2;
+      render();
+    },
+    showEnding: () => {
+      hideAllModals();
+      mode = 'ending';
+      showEndingOverlay();
+      render();
+    },
+    fire: () => triggerShot(),
+    renderNow: () => render()
+  };
+
+  initUI();
+  return { startNewGame };
+})();
+
+</script>
+<script>
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err) => {
+      console.warn('Service Worker registration failed:', err);
+    });
+  });
+}
+</script>
+</body>
+</html>

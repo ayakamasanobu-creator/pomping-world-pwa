@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="sky" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#243f7d"/>
+      <stop offset="52%" stop-color="#0f1833"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <linearGradient id="horizonGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0.34"/>
+    </linearGradient>
+    <radialGradient id="ballRed" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ffe4db"/>
+      <stop offset="22%" stop-color="#ff5a4a"/>
+      <stop offset="68%" stop-color="#d92020"/>
+      <stop offset="100%" stop-color="#6e0909"/>
+    </radialGradient>
+    <radialGradient id="ballBlue" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="26%" stop-color="#38bdf8"/>
+      <stop offset="70%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#0f1e5a"/>
+    </radialGradient>
+    <radialGradient id="ballGreen" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#dcfce7"/>
+      <stop offset="26%" stop-color="#4ade80"/>
+      <stop offset="70%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#06391b"/>
+    </radialGradient>
+    <linearGradient id="goldFrame" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff7cc"/>
+      <stop offset="50%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="harpoonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fb923c"/>
+      <stop offset="50%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="roundClip">
+      <rect x="0" y="0" width="512" height="512" rx="96" ry="96"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#roundClip)">
+    <!-- Full-bleed Background Sky -->
+    <rect x="0" y="0" width="512" height="512" fill="url(#sky)"/>
+    <rect x="0" y="290" width="512" height="222" fill="url(#horizonGlow)"/>
+
+    <!-- Twinkling Stars -->
+    <circle cx="88" cy="92" r="3.2" fill="#fef9c3" opacity="0.9"/>
+    <circle cx="152" cy="58" r="2.2" fill="#bfdbfe" opacity="0.75"/>
+    <circle cx="416" cy="80" r="3.0" fill="#fef9c3" opacity="0.9"/>
+    <circle cx="444" cy="144" r="2.2" fill="#e0f2fe" opacity="0.7"/>
+    <circle cx="66" cy="212" r="2.4" fill="#fde68a" opacity="0.7"/>
+    <circle cx="332" cy="54" r="2.4" fill="#bfdbfe" opacity="0.8"/>
+
+    <!-- Stylized World Landmarks Silhouette -->
+    <path d="M0,446 L0,404 L42,404 L68,360 L96,404 L126,404 L144,344 L162,404 L196,404 L218,386 L246,386 L256,336 L266,386 L296,386 L326,404 L350,368 L374,368 L384,386 L418,348 L452,404 L512,404 L512,446 Z" fill="#091124" opacity="0.92"/>
+
+    <!-- Arcade Floor Strip -->
+    <rect x="0" y="422" width="512" height="90" fill="#0b132b"/>
+    <rect x="0" y="420" width="512" height="8" fill="url(#goldFrame)" opacity="0.88"/>
+    <g stroke="#1e293b" stroke-width="3">
+      <line x1="0" y1="454" x2="512" y2="454"/>
+      <line x1="64" y1="428" x2="40" y2="512"/>
+      <line x1="160" y1="428" x2="148" y2="512"/>
+      <line x1="256" y1="428" x2="256" y2="512"/>
+      <line x1="352" y1="428" x2="364" y2="512"/>
+      <line x1="448" y1="428" x2="472" y2="512"/>
+    </g>
+
+    <!-- Harpoon Wire rising vertically -->
+    <g filter="url(#glow)">
+      <path d="M256,422 L245,400 L267,378 L245,356 L267,334 L245,312 L267,290 L256,272" fill="none" stroke="url(#harpoonGrad)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <!-- Split Spark Burst right beneath Red Balloon -->
+    <g transform="translate(256, 224)" stroke="#fef08a" stroke-width="6" stroke-linecap="round">
+      <line x1="-28" y1="-8" x2="-50" y2="-20"/>
+      <line x1="28" y1="-8" x2="50" y2="-20"/>
+      <line x1="-24" y1="16" x2="-42" y2="30"/>
+      <line x1="24" y1="16" x2="42" y2="30"/>
+    </g>
+
+    <!-- Harpoon Arrowhead clearly visible -->
+    <polygon points="256,222 232,276 256,262 280,276" fill="#fef08a" stroke="#7c2d12" stroke-width="5" stroke-linejoin="round"/>
+
+    <!-- Main Giant Red Balloon positioned slightly higher -->
+    <g transform="translate(256, 134)">
+      <circle cx="0" cy="0" r="82" fill="url(#ballRed)" stroke="#450a0a" stroke-width="6"/>
+      <ellipse cx="-27" cy="-31" rx="20" ry="13" transform="rotate(-30 -27 -31)" fill="#ffffff" opacity="0.68"/>
+      <circle cx="-42" cy="-11" r="6.5" fill="#ffffff" opacity="0.45"/>
+      <path d="M-60,20 A65,65 0 0,0 50,33" fill="none" stroke="#ff9a8b" stroke-width="4" stroke-linecap="round" opacity="0.35"/>
+    </g>
+
+    <!-- Medium Blue Balloon (left) -->
+    <g transform="translate(122, 272)">
+      <circle cx="0" cy="0" r="54" fill="url(#ballBlue)" stroke="#0f172a" stroke-width="5"/>
+      <ellipse cx="-17" cy="-20" rx="13.5" ry="8" transform="rotate(-30 -17 -20)" fill="#ffffff" opacity="0.68"/>
+      <circle cx="-27" cy="-7" r="4.5" fill="#ffffff" opacity="0.42"/>
+    </g>
+
+    <!-- Small Green Balloon (right) -->
+    <g transform="translate(392, 298)">
+      <circle cx="0" cy="0" r="42" fill="url(#ballGreen)" stroke="#052e16" stroke-width="5"/>
+      <ellipse cx="-13" cy="-16" rx="10" ry="6" transform="rotate(-30 -13 -16)" fill="#ffffff" opacity="0.7"/>
+      <circle cx="-21" cy="-5" r="3.5" fill="#ffffff" opacity="0.45"/>
+    </g>
+
+    <!-- Outer Gold Bevel Frame -->
+    <rect x="8" y="8" width="496" height="496" rx="90" ry="90" fill="none" stroke="url(#goldFrame)" stroke-width="10" opacity="0.9"/>
+  </g>
+</svg>
